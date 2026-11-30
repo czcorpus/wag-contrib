@@ -91,10 +91,17 @@ const FLOAT_TAU = 0.3;
 /** surface height function, passed in to avoid a circular import */
 export type SurfaceY = (state: GameState, x: number) => number;
 
-function averageSurface(state: GameState, x: number, surfaceY: SurfaceY): number {
+function averageSurface(
+    state: GameState,
+    x: number,
+    surfaceY: SurfaceY
+): number {
     let sum = 0;
     for (let i = 0; i < FLOAT_SAMPLES; i++) {
-        sum += surfaceY(state, x - FLOAT_SPAN / 2 + (i * FLOAT_SPAN) / (FLOAT_SAMPLES - 1));
+        sum += surfaceY(
+            state,
+            x - FLOAT_SPAN / 2 + (i * FLOAT_SPAN) / (FLOAT_SAMPLES - 1)
+        );
     }
     return sum / FLOAT_SAMPLES;
 }
@@ -104,7 +111,12 @@ function averageSurface(state: GameState, x: number, surfaceY: SurfaceY): number
  * distance. Using 1 - exp(-dt / tau) instead of a fixed fraction keeps
  * the motion the same at any frame rate (30, 60 or 144 fps).
  */
-function updateFloat(state: GameState, p: Periscope, dt: number, surfaceY: SurfaceY): void {
+function updateFloat(
+    state: GameState,
+    p: Periscope,
+    dt: number,
+    surfaceY: SurfaceY
+): void {
     const target = averageSurface(state, p.x, surfaceY);
     if (p.floatY === null) {
         p.floatY = target;
@@ -180,10 +192,8 @@ function chooseTargetX(state: GameState, p: Periscope, dt: number): number {
     // 3) nobody plays with us - visit random words
     p.wanderTimer -= dt;
     let target = findWord(state, p.wanderTarget);
-    // retired (sinking) words are not worth a visit
-    const candidates = state.words.filter((w) => !w.retired);
-    if ((!target || target.retired || p.wanderTimer <= 0) && candidates.length > 0) {
-        target = candidates[Math.floor(state.random() * candidates.length)];
+    if ((!target || p.wanderTimer <= 0) && state.words.length > 0) {
+        target = state.words[Math.floor(state.random() * state.words.length)];
         p.wanderTarget = target.text;
         p.wanderTimer = 4 + state.random() * 4;
     }

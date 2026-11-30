@@ -17,6 +17,7 @@
  */
 
 import { createPeriscope, Periscope, stepPeriscope } from './periscope.js';
+import { createWake, stepWake, Wake, wakeY } from './wake.js';
 
 /**
  * Pure game simulation - no DOM, no canvas. Everything here
@@ -56,8 +57,6 @@ export interface FloatingWord {
     age: number;
     /** how long the word stays on the surface (seconds) */
     lifetime: number;
-    /** removed from the vocabulary - it is sinking and will not come back */
-    retired: boolean;
 }
 
 /**
@@ -96,6 +95,8 @@ export interface GameState {
     /** seconds remaining until we try to spawn another word */
     spawnTimer: number;
     periscope: Periscope;
+    /** ripples behind the moving periscope */
+    wake: Wake;
     /** pointer position over the canvas, null if outside */
     pointer: PointerPosition | null;
     /** text of the word under the pointer */
@@ -143,6 +144,7 @@ export function createState(
         words: [],
         spawnTimer: 0,
         periscope: createPeriscope(width / 2),
+        wake: createWake(),
         pointer: null,
         hovered: null,
         random,
@@ -155,27 +157,12 @@ export function resize(state: GameState, width: number, height: number): void {
 }
 
 /**
- * Replaces the vocabulary while the game is running. New words simply
- * start to appear (spawning picks from the vocabulary). Floating words
- * which are no longer in it are not removed at once - they sink, as if
- * their time ran out.
+ * Replaces the vocabulary while the game is running. Only new words
+ * are picked from it - words already floating are independent of it,
+ * so the old ones live out their lifetime and then disappear for good.
  */
 export function setVocabulary(state: GameState, words: Array<string>): void {
     state.vocabulary = words;
-    const keep = new Set(words);
-    for (const w of state.words) {
-        if (keep.has(w.text) || w.retired) {
-            continue;
-        }
-        w.retired = true;
-        // end the life so that the sinking starts from the current
-        // visibility: (lifetime - age) / FADE_TIME = visibility, i.e.
-        // no jump even for a word which is just emerging
-        w.lifetime = Math.min(
-            w.lifetime,
-            w.age + wordVisibility(w) * FADE_TIME
-        );
-    }
 }
 
 function randomBetween(state: GameState, min: number, max: number): number {
@@ -222,7 +209,6 @@ function trySpawnWord(state: GameState, measure: MeasureText): boolean {
                 width,
                 age: 0,
                 lifetime: randomBetween(state, 8, 14),
-                retired: false,
             });
             return true;
         }
@@ -241,11 +227,9 @@ export function step(state: GameState, dt: number, measure: MeasureText): void {
 
     for (const w of state.words) {
         // the word user points at must not escape or disappear
-        // under their hands (a retired word just pauses its sinking)
+        // under their hands
         if (w.text === state.hovered) {
-            if (!w.retired) {
-                w.age = Math.min(w.age + dt, w.lifetime - FADE_TIME);
-            }
+            w.age = Math.min(w.age + dt, w.lifetime - FADE_TIME);
         } else {
             w.age += dt;
             w.x += w.vx * dt;
@@ -285,7 +269,10 @@ export function step(state: GameState, dt: number, measure: MeasureText): void {
         : null;
     state.hovered = hovered ? hovered.text : null;
 
-    stepPeriscope(state, dt, surfaceY);
+    // the periscope floats on the sea waves only - riding its own
+    // wake would make it bounce on waves it creates itself
+    stepPeriscope(state, dt, seaSurfaceY);
+    stepWake(state, dt);
 }
 
 /**
@@ -326,16 +313,27 @@ export function wordVisibility(w: FloatingWord): number {
 }
 
 /**
- * Returns y coordinate of the sea surface at horizontal position x.
- * Surface is a sum of sine waves: y = A * sin(k * (x - v * t) + phase),
- * where k = 2π / length is the "wave number".
+ * Returns y coordinate of the sea surface at horizontal position x,
+ * including the periscope wake. Everything floating and drawn uses this.
  */
 export function surfaceY(state: GameState, x: number): number {
+    return seaSurfaceY(state, x) + wakeY(state, x);
+}
+
+/**
+ * Sea waves only (without the wake). The surface is a sum of sine waves:
+ * y = A * sin(k * (x - v * t) + phase), where k = 2π / length is
+ * the "wave number".
+ */
+export function seaSurfaceY(state: GameState, x: number): number {
     let y = state.height * state.seaLevelRatio;
     const amplitudeScale = state.calm ? CALM_WAVE_AMPLITUDE : 1;
     for (const w of state.waves) {
         const k = (2 * Math.PI) / w.length;
-        y += amplitudeScale * w.amplitude * Math.sin(k * (x - w.speed * state.waveTime) + w.phase);
+        y +=
+            amplitudeScale *
+            w.amplitude *
+            Math.sin(k * (x - w.speed * state.waveTime) + w.phase);
     }
     return y;
 }
