@@ -66,7 +66,7 @@ export interface FloatingWord {
 export type MeasureText = (text: string) => number;
 
 /** font size of floating words in px (used for hit testing) */
-export const WORD_FONT_SIZE = 25;
+export const WORD_FONT_SIZE = 27;
 
 export interface PointerPosition {
     x: number;
@@ -120,6 +120,13 @@ export const FADE_TIME = 1.2;
 /** min. free space between two words in px */
 const WORD_GAP = 24;
 
+/**
+ * Min. distance (px) of a new word's edge from the periscope axis
+ * (the head with the lens reaches ~23 px to both sides) - a word
+ * must not emerge right under the periscope.
+ */
+const PERISCOPE_CLEARANCE = 40;
+
 export function createState(
     width: number,
     height: number,
@@ -136,9 +143,9 @@ export function createState(
         // a few waves with "unrelated" lengths, so the sum
         // does not look periodic
         waves: [
-            { amplitude: 6, length: 220, speed: 30, phase: 0 },
-            { amplitude: 3, length: 97, speed: -18, phase: 1.3 },
-            { amplitude: 1.5, length: 41, speed: 45, phase: 2.1 },
+            { amplitude: 4.5, length: 220, speed: 24, phase: 0 },
+            { amplitude: 2.2, length: 97, speed: -14, phase: 1.3 },
+            { amplitude: 1.1, length: 41, speed: 36, phase: 2.1 },
         ],
         vocabulary,
         words: [],
@@ -197,9 +204,11 @@ function trySpawnWord(state: GameState, measure: MeasureText): boolean {
     // a few random attempts are simpler than computing free intervals
     for (let attempt = 0; attempt < 10; attempt++) {
         const x = randomBetween(state, width / 2, state.width - width / 2);
-        const collides = state.words.some(
-            (w) => Math.abs(w.x - x) < (w.width + width) / 2 + WORD_GAP
-        );
+        const collides =
+            Math.abs(state.periscope.x - x) < width / 2 + PERISCOPE_CLEARANCE ||
+            state.words.some(
+                (w) => Math.abs(w.x - x) < (w.width + width) / 2 + WORD_GAP
+            );
         if (!collides) {
             state.words.push({
                 text,
@@ -345,7 +354,7 @@ const POSE_SAMPLES = 9;
  * How much the word bends with the surface: 0 = rigid plank,
  * 1 = every letter follows the water exactly (a ribbon).
  */
-export const WORD_FLEX = 0.5;
+export const WORD_FLEX = 0.65;
 
 export interface WordPose {
     /** y of the fitted line at the word center */

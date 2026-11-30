@@ -41,6 +41,11 @@ export interface Periscope {
     /** 0 = under water, 1 = fully raised */
     lift: number;
     /**
+     * 0 = normal height, 1 = lowered to the level of the watched word
+     * (smoothed in time, so the periscope sinks and rises slowly)
+     */
+    dip: number;
+    /**
      * y of the water level the periscope floats on - smoothed in space
      * and time, so it does not copy every ripple (null = not set yet)
      */
@@ -142,6 +147,15 @@ export function periscopeFacing(p: Periscope): number {
 /** how fast the periscope rises at the beginning (lift units per second) */
 const LIFT_SPEED = 0.6;
 
+/** time constant (s) of lowering/raising when watching a word */
+const DIP_TAU = 0.5;
+
+/**
+ * Distance (px) from the watching place where the periscope starts
+ * to sink on its way to a word - it is fully down when it arrives.
+ */
+const DIP_APPROACH_DISTANCE = 160;
+
 /** max. distance (px) of words the periscope notices on its own */
 const SIGHT_RANGE = 240;
 
@@ -159,6 +173,7 @@ export function createPeriscope(x: number): Periscope {
         targetHeading: HEADING_RIGHT,
         turnDirection: 1,
         lift: 0,
+        dip: 0,
         floatY: null,
         spotted: null,
         wanderTarget: null,
@@ -179,15 +194,21 @@ function watchPosition(p: Periscope, w: FloatingWord): number {
     return w.x + side * (w.width / 2 + WATCH_DISTANCE);
 }
 
-function chooseTargetX(state: GameState, p: Periscope, dt: number): number {
+interface Target {
+    x: number;
+    /** the word the periscope goes to watch (null = just a place) */
+    word: FloatingWord | null;
+}
+
+function chooseTarget(state: GameState, p: Periscope, dt: number): Target {
     // 1) user points at a word - go and watch it
     const hovered = findWord(state, state.hovered);
     if (hovered) {
-        return watchPosition(p, hovered);
+        return { x: watchPosition(p, hovered), word: hovered };
     }
     // 2) user moves the pointer over the sea - follow it
     if (state.pointer) {
-        return state.pointer.x;
+        return { x: state.pointer.x, word: null };
     }
     // 3) nobody plays with us - visit random words
     p.wanderTimer -= dt;
@@ -197,7 +218,9 @@ function chooseTargetX(state: GameState, p: Periscope, dt: number): number {
         p.wanderTarget = target.text;
         p.wanderTimer = 4 + state.random() * 4;
     }
-    return target ? watchPosition(p, target) : p.x;
+    return target
+        ? { x: watchPosition(p, target), word: target }
+        : { x: p.x, word: null };
 }
 
 /**
@@ -243,7 +266,8 @@ export function stepPeriscope(
 
     const minX = EDGE_PADDING;
     const maxX = state.width - EDGE_PADDING;
-    const targetX = Math.max(minX, Math.min(maxX, chooseTargetX(state, p, dt)));
+    const target = chooseTarget(state, p, dt);
+    const targetX = Math.max(minX, Math.min(maxX, target.x));
     const distance = Math.abs(targetX - p.x);
     p.traveling = p.traveling
         ? distance > TRAVEL_END_DISTANCE
@@ -260,6 +284,18 @@ export function stepPeriscope(
 
     const spotted = findSpotted(state, p);
     p.spotted = spotted ? spotted.text : null;
+
+    // when watching a word, it sinks a bit to look at it from closer
+    // to its level - already on the way, gradually as it gets near
+    const approach = target.word
+        ? 1 - (distance - TRAVEL_END_DISTANCE) / DIP_APPROACH_DISTANCE
+        : 0;
+    const dipTarget = Math.max(
+        0,
+        Math.min(1, approach),
+        spotted && !p.traveling ? 1 : 0
+    );
+    p.dip += (dipTarget - p.dip) * (1 - Math.exp(-dt / DIP_TAU));
 
     // look at the spotted word, otherwise in the direction of travel
     let desired = p.targetHeading;

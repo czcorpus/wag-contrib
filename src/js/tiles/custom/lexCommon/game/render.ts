@@ -89,7 +89,7 @@ export function createGameStyle(theme: Theme): GameStyle {
 }
 
 /** how deep (px) is the text baseline under the surface */
-const WORD_DRAFT = 2;
+const WORD_DRAFT = 0;
 
 /** how deep (px) the word sinks when it disappears */
 const WORD_SINK_DEPTH = 50;
@@ -150,7 +150,7 @@ export function seaBackgroundCSS(style: GameStyle): string {
 }
 
 /** width (px) of the outline around words, in the background color */
-const WORD_OUTLINE_WIDTH = 2;
+const WORD_OUTLINE_WIDTH = 1;
 
 /**
  * Draws all words. Above water the letters get a thin outline in the
@@ -179,8 +179,7 @@ function drawWords(
     ctx.lineWidth = 2 * WORD_OUTLINE_WIDTH;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = style.sky;
-    const outlineReach =
-        PERISCOPE_REACH * PERISCOPE_SCALE + WORD_OUTLINE_WIDTH;
+    const outlineReach = PERISCOPE_REACH * PERISCOPE_SCALE + WORD_OUTLINE_WIDTH;
     for (const w of state.words) {
         const pose = wordPose(state, w);
         const visibility = wordVisibility(w);
@@ -350,6 +349,12 @@ const PERISCOPE_REACH = Math.hypot(59, TUBE_HALF_WIDTH);
 
 /** how deep (px) the periscope hides when not raised */
 const PERISCOPE_SINK_DEPTH = 75;
+
+/**
+ * How much (px) the periscope sinks when watching a word - the lens
+ * (normally ~44 px above water) gets down to the word level.
+ */
+const PERISCOPE_DIP_DEPTH = 19;
 
 /**
  * Direction towards the light in (screen x, screen y, depth) -
@@ -570,7 +575,11 @@ function periscopeY(state: GameState): number {
     // ease-out: fast at the beginning, slow at the end
     const lift = 1 - Math.pow(1 - p.lift, 3);
     const floatY = p.floatY ?? surfaceY(state, p.x);
-    return floatY + (1 - lift) * PERISCOPE_SINK_DEPTH;
+    // smoothstep - the dip starts and ends gently
+    const dip = p.dip * p.dip * (3 - 2 * p.dip);
+    return (
+        floatY + (1 - lift) * PERISCOPE_SINK_DEPTH + dip * PERISCOPE_DIP_DEPTH
+    );
 }
 
 /**
@@ -626,13 +635,19 @@ function drawPeriscope(
     ctx.restore();
 }
 
-/** a dashed "line of sight" from the lens to the spotted word */
+/**
+ * A dashed "line of sight" from the lens to the spotted word - only
+ * for the word the user points at (it answers the user's action).
+ */
 function drawSightLine(
     ctx: CanvasRenderingContext2D,
     state: GameState,
     style: GameStyle
 ): void {
     const p = state.periscope;
+    if (!p.spotted || p.spotted !== state.hovered) {
+        return;
+    }
     const word = state.words.find((w) => w.text === p.spotted);
     // only when the periscope is up and looks towards the word
     const facing = periscopeFacing(p);
