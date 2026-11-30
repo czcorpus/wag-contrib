@@ -21,6 +21,21 @@ import { Theme } from '../../../../page/theme.js';
 
 export const Game = styled.div`
     margin: -1rem;
+    position: relative;
+`;
+
+/** frame statistics over the canvas (only with #debug in the URL) */
+export const DebugPanel = styled.pre`
+    position: absolute;
+    top: 0.5em;
+    left: 0.5em;
+    margin: 0;
+    padding: 0.3em 0.5em;
+    font: 11px/1.3 monospace;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.6);
+    border-radius: 0.3em;
+    pointer-events: none;
 `;
 
 export const GameCanvas = styled.canvas<{ theme: Theme }>`

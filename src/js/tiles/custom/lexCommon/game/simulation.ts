@@ -259,13 +259,19 @@ export function step(state: GameState, dt: number, measure: MeasureText): void {
             }
         }
     }
-    // remove words which are too old or drifted away
-    state.words = state.words.filter(
-        (w) =>
+    // remove words which are too old or drifted away (in place -
+    // filter() would create a new array every frame)
+    let kept = 0;
+    for (const w of state.words) {
+        if (
             w.age < w.lifetime &&
             w.x > -w.width / 2 &&
             w.x < state.width + w.width / 2
-    );
+        ) {
+            state.words[kept++] = w;
+        }
+    }
+    state.words.length = kept;
 
     state.spawnTimer -= dt;
     if (state.spawnTimer <= 0 && state.words.length < MAX_WORDS) {
@@ -289,6 +295,8 @@ export function step(state: GameState, dt: number, measure: MeasureText): void {
  * small tilt of letters and use a box around the word baseline,
  * slightly enlarged so the words are easy to hit (also by fingers).
  */
+const hitTestPose: WordPose = { lineY: 0, slope: 0, shift: 0 };
+
 export function wordAt(
     state: GameState,
     x: number,
@@ -303,7 +311,12 @@ export function wordAt(
         if (x < w.x - half - padding || x > w.x + half + padding) {
             continue;
         }
-        const baseline = wordBaselineY(state, w, wordPose(state, w), x - w.x);
+        const baseline = wordBaselineY(
+            state,
+            w,
+            wordPose(state, w, hitTestPose),
+            x - w.x
+        );
         if (y > baseline - WORD_FONT_SIZE - padding && y < baseline + padding) {
             return w;
         }
@@ -350,6 +363,9 @@ export function seaSurfaceY(state: GameState, x: number): number {
 /** number of surface samples under a word used to fit its pose */
 const POSE_SAMPLES = 9;
 
+/** surface heights sampled by wordPose (reused buffer) */
+const poseSamples = new Float64Array(POSE_SAMPLES);
+
 /**
  * How much the word bends with the surface: 0 = rigid plank,
  * 1 = every letter follows the water exactly (a ribbon).
@@ -379,7 +395,13 @@ export interface WordPose {
  *    The word then sits on the water everywhere and is covered only
  *    where a crest rises - and the more flexible, the less.
  */
-export function wordPose(state: GameState, w: FloatingWord): WordPose {
+export function wordPose(
+    state: GameState,
+    w: FloatingWord,
+    // the result can be written into an existing object - the game
+    // loop then does not leave any garbage behind
+    out: WordPose = { lineY: 0, slope: 0, shift: 0 }
+): WordPose {
     const half = w.width / 2;
     const dx = (2 * half) / (POSE_SAMPLES - 1);
 
@@ -392,6 +414,7 @@ export function wordPose(state: GameState, w: FloatingWord): WordPose {
     for (let i = 0; i < POSE_SAMPLES; i++) {
         const x = -half + i * dx;
         const y = surfaceY(state, w.x + x);
+        poseSamples[i] = y;
         sumY += y;
         sumXY += x * y;
         sumXX += x * x;
@@ -404,14 +427,17 @@ export function wordPose(state: GameState, w: FloatingWord): WordPose {
     let maxDepth = 0;
     for (let i = 0; i < POSE_SAMPLES; i++) {
         const x = -half + i * dx;
-        const depth = surfaceY(state, w.x + x) - (lineY + slope * x);
+        const depth = poseSamples[i] - (lineY + slope * x);
         maxDepth = Math.max(maxDepth, depth);
     }
 
     // the bent baseline is "line + FLEX * (surface - line)", so its
     // distance below the surface is (1 - FLEX) * (line - surface);
     // shifting by (1 - FLEX) * maxDepth makes it non-negative everywhere
-    return { lineY, slope, shift: (1 - WORD_FLEX) * maxDepth };
+    out.lineY = lineY;
+    out.slope = slope;
+    out.shift = (1 - WORD_FLEX) * maxDepth;
+    return out;
 }
 
 /**

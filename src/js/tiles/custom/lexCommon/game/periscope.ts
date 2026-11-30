@@ -200,15 +200,24 @@ interface Target {
     word: FloatingWord | null;
 }
 
+/** the one target object, overwritten every frame (no garbage) */
+const currentTarget: Target = { x: 0, word: null };
+
+function setTarget(x: number, word: FloatingWord | null): Target {
+    currentTarget.x = x;
+    currentTarget.word = word;
+    return currentTarget;
+}
+
 function chooseTarget(state: GameState, p: Periscope, dt: number): Target {
     // 1) user points at a word - go and watch it
     const hovered = findWord(state, state.hovered);
     if (hovered) {
-        return { x: watchPosition(p, hovered), word: hovered };
+        return setTarget(watchPosition(p, hovered), hovered);
     }
     // 2) user moves the pointer over the sea - follow it
     if (state.pointer) {
-        return { x: state.pointer.x, word: null };
+        return setTarget(state.pointer.x, null);
     }
     // 3) nobody plays with us - visit random words
     p.wanderTimer -= dt;
@@ -219,8 +228,8 @@ function chooseTarget(state: GameState, p: Periscope, dt: number): Target {
         p.wanderTimer = 4 + state.random() * 4;
     }
     return target
-        ? { x: watchPosition(p, target), word: target }
-        : { x: p.x, word: null };
+        ? setTarget(watchPosition(p, target), target)
+        : setTarget(p.x, null);
 }
 
 /**

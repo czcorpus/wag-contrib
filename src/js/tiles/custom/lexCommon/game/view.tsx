@@ -41,22 +41,37 @@ import {
     seaBackgroundCSS,
 } from './render.js';
 import { Theme } from '../../../../page/theme.js';
+import { createQualityWatch, QUALITY_LEVELS } from './quality.js';
 
 /** max. simulation step in seconds */
 const MAX_DT = 0.1;
 
-/**
- * Max. frames per second. requestAnimationFrame follows the display
- * refresh rate, which is 120 Hz or more on many screens - twice the
- * work for a slow sea animation nobody would notice.
- */
-const MAX_FPS = 60;
+/** how often (ms) the debug panel is updated */
+const DEBUG_PERIOD = 500;
 
 /**
- * Max. device pixel ratio. Phones have 3x screens, but the number of
- * pixels grows with the square: 3x = 9 pixels per CSS pixel, 2x = 4.
+ * Frame statistics for the debug panel (shown with #debug in the URL),
+ * collected over DEBUG_PERIOD.
  */
-const MAX_DPR = 2;
+interface DebugStats {
+    since: number;
+    /** requestAnimationFrame callbacks (= display refreshes we got) */
+    callbacks: number;
+    /** frames actually computed and drawn */
+    frames: number;
+    workSum: number;
+    workMax: number;
+    intervalMax: number;
+}
+
+function resetDebugStats(s: DebugStats, now: number): void {
+    s.since = now;
+    s.callbacks = 0;
+    s.frames = 0;
+    s.workSum = 0;
+    s.workMax = 0;
+    s.intervalMax = 0;
+}
 
 export function init(
     ut: ViewUtils<GlobalComponents>,
@@ -77,6 +92,12 @@ export function init(
         // both effects below - a ref is a box React keeps between renders
         // without re-rendering when its content changes
         const gameRef = React.useRef<GameState | null>(null);
+        const debugRef = React.useRef<HTMLPreElement>(null);
+        // decided on the client only (SSR has no location), see the effect
+        const [debug, setDebug] = React.useState(false);
+        React.useEffect(() => {
+            setDebug(window.location.hash === '#debug');
+        }, []);
 
         // canvas is touched only on the client side (useEffect does not run during SSR)
         React.useEffect(() => {
@@ -94,19 +115,43 @@ export function init(
             gameRef.current = game;
             const measure = createMeasure(ctx, style);
 
+            // lowers the quality when the device cannot keep up
+            const quality = createQualityWatch();
+
             // canvas has two sizes: CSS size (how big it looks) and bitmap
             // size (how many pixels it has); on HiDPI screens we need more
             // pixels to keep it sharp, then we scale drawing back to CSS px
-            const resizeCanvas = () => {
-                const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+            const resizeCanvas = (): boolean => {
+                const dpr = Math.min(
+                    window.devicePixelRatio || 1,
+                    quality.level().maxDpr
+                );
                 const { width, height } = canvas.getBoundingClientRect();
-                canvas.width = Math.round(width * dpr);
-                canvas.height = Math.round(height * dpr);
-                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                const bitmapWidth = Math.round(width * dpr);
+                const bitmapHeight = Math.round(height * dpr);
                 resize(game, width, height);
+                // setting the bitmap size clears the canvas (even to the same
+                // value), so we do it only when something really changed
+                if (
+                    canvas.width === bitmapWidth &&
+                    canvas.height === bitmapHeight
+                ) {
+                    return false;
+                }
+                canvas.width = bitmapWidth;
+                canvas.height = bitmapHeight;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                return true;
+            };
+            // the cleared canvas must be painted again right away - until
+            // the next frame, the bare CSS background would flash through
+            const resizeAndRedraw = () => {
+                if (resizeCanvas() && frameId !== null) {
+                    draw(ctx, game, style);
+                }
             };
             resizeCanvas();
-            const resizeObserver = new ResizeObserver(resizeCanvas);
+            const resizeObserver = new ResizeObserver(resizeAndRedraw);
             resizeObserver.observe(canvas);
 
             // pointer events cover mouse, touch and pen at once; we only
@@ -150,13 +195,52 @@ export function init(
             // (typically 60x per second) with a high resolution timestamp
             let frameId: number | null = null;
             let lastTime: number | null = null;
-            const frame = (time: number) => {
-                frameId = requestAnimationFrame(frame);
-                // skip frames coming too early (high refresh rate displays);
-                // a small tolerance, because frame times are never exact
-                if (lastTime !== null && time - lastTime < 1000 / MAX_FPS - 2) {
+            const stats: DebugStats = {
+                since: 0,
+                callbacks: 0,
+                frames: 0,
+                workSum: 0,
+                workMax: 0,
+                intervalMax: 0,
+            };
+            const showDebug = (now: number) => {
+                const panel = debugRef.current;
+                if (!panel) {
                     return;
                 }
+                if (stats.since === 0) {
+                    resetDebugStats(stats, now);
+                    return;
+                }
+                const secs = (now - stats.since) / 1000;
+                if (secs * 1000 < DEBUG_PERIOD) {
+                    return;
+                }
+                const level = quality.level();
+                panel.textContent = [
+                    `fps ${(stats.frames / secs).toFixed(0)}` +
+                        ` (display ${(stats.callbacks / secs).toFixed(0)} Hz)`,
+                    `work avg ${(stats.workSum / Math.max(1, stats.frames)).toFixed(1)}` +
+                        ` max ${stats.workMax.toFixed(1)} ms`,
+                    `max gap ${stats.intervalMax.toFixed(0)} ms`,
+                    `quality ${quality.levelIndex()}/${QUALITY_LEVELS.length - 1}` +
+                        ` (dpr ${level.maxDpr}, ${level.maxFps} fps)`,
+                    `canvas ${canvas.width}x${canvas.height}` +
+                        ` (device dpr ${window.devicePixelRatio})`,
+                ].join('\n');
+                resetDebugStats(stats, now);
+            };
+            const frame = (time: number) => {
+                frameId = requestAnimationFrame(frame);
+                stats.callbacks++;
+                showDebug(time);
+                // skip frames coming too early (high refresh rate displays);
+                // a small tolerance, because frame times are never exact
+                const maxFps = quality.level().maxFps;
+                if (lastTime !== null && time - lastTime < 1000 / maxFps - 2) {
+                    return;
+                }
+                const interval = lastTime === null ? null : time - lastTime;
                 // dt = seconds since last frame; capped, so after switching
                 // back to the tab the game does not jump far ahead
                 const dt =
@@ -164,8 +248,20 @@ export function init(
                         ? 0
                         : Math.min((time - lastTime) / 1000, MAX_DT);
                 lastTime = time;
+                const workStart = performance.now();
                 step(game, dt, measure);
                 draw(ctx, game, style);
+                const work = performance.now() - workStart;
+                stats.frames++;
+                stats.workSum += work;
+                stats.workMax = Math.max(stats.workMax, work);
+                if (interval !== null) {
+                    stats.intervalMax = Math.max(stats.intervalMax, interval);
+                }
+                // the first frame after a pause has no interval to judge
+                if (interval !== null && quality.frame(interval, work)) {
+                    resizeAndRedraw();
+                }
                 const cursor = game.hovered ? 'pointer' : 'default';
                 if (canvas.style.cursor !== cursor) {
                     canvas.style.cursor = cursor;
@@ -182,6 +278,8 @@ export function init(
                 const shouldRun = isVisible && fontReady && !disposed;
                 if (shouldRun && frameId === null) {
                     lastTime = null; // do not count the paused time
+                    stats.since = 0;
+                    quality.restart();
                     frameId = requestAnimationFrame(frame);
                 } else if (!shouldRun && frameId !== null) {
                     cancelAnimationFrame(frameId);
@@ -242,6 +340,7 @@ export function init(
                     role="img"
                     aria-label={ut.translate('lex_common__easter_egg_aria')}
                 />
+                {debug ? <S.DebugPanel ref={debugRef} aria-hidden /> : null}
                 <S.VisuallyHidden>
                     <p>{ut.translate('lex_common__easter_egg_links')}</p>
                     <ul>

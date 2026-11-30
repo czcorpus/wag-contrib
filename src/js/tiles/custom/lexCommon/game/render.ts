@@ -19,8 +19,10 @@
 import { Color } from 'cnc-tskit';
 import { Theme } from '../../../../page/theme.js';
 import {
+    FloatingWord,
     GameState,
     MeasureText,
+    WordPose,
     surfaceY,
     WORD_FONT_SIZE,
     wordBaselineY,
@@ -115,18 +117,62 @@ const SURFACE_STEP = 8;
 const UNDERWATER_OPACITY = 0.3;
 
 /**
- * Creates the path of the sea once per frame.
+ * The CSS background shows the sky color down to this ratio of the
+ * height - safely above the highest possible crest (waves + wake).
  */
-function traceSea(state: GameState): Path2D {
-    // the surface is approximated by a polyline sampled every few pixels
-    const path = new Path2D();
-    path.moveTo(0, state.height);
-    for (let x = 0; x <= state.width + SURFACE_STEP; x += SURFACE_STEP) {
-        path.lineTo(x, surfaceY(state, x));
+const CSS_SKY_RATIO = SEA_LEVEL_RATIO - 0.1;
+
+/**
+ * Surface heights sampled every SURFACE_STEP px - computed once per
+ * frame and shared by all paths along the surface (a reused buffer).
+ */
+let surfaceSamples = new Float64Array(0);
+let surfaceSampleCount = 0;
+let surfaceTop = 0;
+
+function sampleSurface(state: GameState): void {
+    const count = Math.ceil(state.width / SURFACE_STEP) + 2;
+    if (surfaceSamples.length < count) {
+        surfaceSamples = new Float64Array(count);
     }
-    path.lineTo(state.width, state.height);
-    path.closePath();
-    return path;
+    surfaceSampleCount = count;
+    surfaceTop = Infinity;
+    for (let i = 0; i < count; i++) {
+        const y = surfaceY(state, i * SURFACE_STEP);
+        surfaceSamples[i] = y;
+        surfaceTop = Math.min(surfaceTop, y);
+    }
+}
+
+/**
+ * Adds the surface polyline (left to right) to the current path.
+ * Paths are built directly in the context - unlike a new Path2D object
+ * every frame, this does not leave any garbage.
+ */
+function traceSurface(ctx: CanvasRenderingContext2D): void {
+    for (let i = 0; i < surfaceSampleCount; i++) {
+        ctx.lineTo(i * SURFACE_STEP, surfaceSamples[i]);
+    }
+}
+
+/** the area under the surface */
+function traceSea(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const right = (surfaceSampleCount - 1) * SURFACE_STEP;
+    ctx.beginPath();
+    ctx.moveTo(0, state.height);
+    traceSurface(ctx);
+    ctx.lineTo(right, state.height);
+    ctx.closePath();
+}
+
+/** the area above the surface, from `top` down */
+function traceSky(ctx: CanvasRenderingContext2D, top: number): void {
+    const right = (surfaceSampleCount - 1) * SURFACE_STEP;
+    ctx.beginPath();
+    ctx.moveTo(0, top);
+    traceSurface(ctx);
+    ctx.lineTo(right, top);
+    ctx.closePath();
 }
 
 /**
@@ -140,7 +186,7 @@ export function seaBackgroundCSS(style: GameStyle): string {
     // the top part is the sky color, so the canvas looks fine even
     // before its first frame is painted (canvas covers it later);
     // the sky stops above the highest possible wave crest
-    const sky = (SEA_LEVEL_RATIO - 0.1) * 100;
+    const sky = CSS_SKY_RATIO * 100;
     const sea = SEA_LEVEL_RATIO * 100;
     return (
         `linear-gradient(to bottom, ${style.sky} ${sky}%, ` +
@@ -165,11 +211,10 @@ function drawWords(
     ctx: CanvasRenderingContext2D,
     state: GameState,
     style: GameStyle,
-    opacity: number = 1,
-    outline: boolean = true
+    base: DOMMatrix,
+    opacity: number,
+    outline: boolean
 ): void {
-    // transformation set by the caller (scaling to device pixels)
-    const base = ctx.getTransform();
     ctx.font = style.font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -181,57 +226,100 @@ function drawWords(
     ctx.strokeStyle = style.sky;
     const outlineReach = PERISCOPE_REACH * PERISCOPE_SCALE + WORD_OUTLINE_WIDTH;
     for (const w of state.words) {
-        const pose = wordPose(state, w);
-        const visibility = wordVisibility(w);
-        const sink = WORD_DRAFT + (1 - visibility) * WORD_SINK_DEPTH;
-        ctx.globalAlpha = opacity * visibility;
+        const layout = wordLayouts.get(w);
+        if (!layout) {
+            continue;
+        }
+        const t = layout.glyphs;
+        ctx.globalAlpha = opacity * layout.visibility;
         // outlines of all letters first, then their fills - otherwise
         // the outline of a letter would cut into its left neighbor
-        const passes: Array<'stroke' | 'fill'> = outline
-            ? ['stroke', 'fill']
-            : ['fill'];
-        for (const pass of passes) {
-            if (pass === 'fill') {
-                ctx.fillStyle =
-                    w.text === state.periscope.spotted
-                        ? style.wordSpotted
-                        : style.word;
-            }
-            for (const g of w.glyphs) {
+        if (outline) {
+            for (let i = 0; i < w.glyphs.length; i++) {
+                const g = w.glyphs[i];
                 if (
-                    pass === 'stroke' &&
                     Math.abs(w.x + g.dx - state.periscope.x) >
-                        outlineReach + g.width / 2
+                    outlineReach + g.width / 2
                 ) {
                     continue;
                 }
-                // each letter sits on the bent baseline and is tilted
-                // along the chord between baseline points under its edges
-                const half = g.width / 2;
-                const y = wordBaselineY(state, w, pose, g.dx);
-                const yLeft = wordBaselineY(state, w, pose, g.dx - half);
-                const yRight = wordBaselineY(state, w, pose, g.dx + half);
-                // cos and sin of the tilt straight from the chord vector -
-                // no need for atan2() followed by cos() and sin()
-                const len = Math.hypot(g.width, yRight - yLeft);
+                const k = 4 * i;
                 setRotatedTransform(
                     ctx,
                     base,
-                    w.x + g.dx,
-                    y,
-                    g.width / len,
-                    (yRight - yLeft) / len
+                    t[k],
+                    t[k + 1],
+                    t[k + 2],
+                    t[k + 3]
                 );
-                if (pass === 'stroke') {
-                    ctx.strokeText(g.char, 0, sink);
-                } else {
-                    ctx.fillText(g.char, 0, sink);
-                }
+                ctx.strokeText(g.char, 0, layout.sink);
             }
+        }
+        ctx.fillStyle =
+            w.text === state.periscope.spotted ? style.wordSpotted : style.word;
+        for (let i = 0; i < w.glyphs.length; i++) {
+            const k = 4 * i;
+            setRotatedTransform(ctx, base, t[k], t[k + 1], t[k + 2], t[k + 3]);
+            ctx.fillText(w.glyphs[i].char, 0, layout.sink);
         }
     }
     ctx.setTransform(base);
     ctx.globalAlpha = 1;
+}
+
+/** where and how tilted the letters of a word are in the current frame */
+interface WordLayout {
+    pose: WordPose;
+    visibility: number;
+    /** vertical offset of letters (sinking when emerging/submerging) */
+    sink: number;
+    /** x, y, cos, sin of the tilt - 4 numbers per glyph */
+    glyphs: Float64Array;
+}
+
+/**
+ * Layouts are kept per word for its whole life and only overwritten
+ * every frame (a WeakMap forgets them together with the word).
+ */
+const wordLayouts = new WeakMap<FloatingWord, WordLayout>();
+
+/**
+ * Computes positions of all letters once per frame - both the above
+ * and under water passes then only draw them.
+ */
+function layoutWords(state: GameState): void {
+    for (const w of state.words) {
+        let layout = wordLayouts.get(w);
+        if (!layout) {
+            layout = {
+                pose: { lineY: 0, slope: 0, shift: 0 },
+                visibility: 0,
+                sink: 0,
+                glyphs: new Float64Array(4 * w.glyphs.length),
+            };
+            wordLayouts.set(w, layout);
+        }
+        const pose = wordPose(state, w, layout.pose);
+        layout.visibility = wordVisibility(w);
+        layout.sink = WORD_DRAFT + (1 - layout.visibility) * WORD_SINK_DEPTH;
+        const t = layout.glyphs;
+        for (let i = 0; i < w.glyphs.length; i++) {
+            const g = w.glyphs[i];
+            // each letter sits on the bent baseline and is tilted
+            // along the chord between baseline points under its edges
+            const half = g.width / 2;
+            const yLeft = wordBaselineY(state, w, pose, g.dx - half);
+            const yRight = wordBaselineY(state, w, pose, g.dx + half);
+            // cos and sin of the tilt straight from the chord vector -
+            // no need for atan2() followed by cos() and sin()
+            const len = Math.hypot(g.width, yRight - yLeft);
+            const k = 4 * i;
+            t[k] = w.x + g.dx;
+            t[k + 1] = wordBaselineY(state, w, pose, g.dx);
+            t[k + 2] = g.width / len;
+            t[k + 3] = (yRight - yLeft) / len;
+        }
+    }
 }
 
 /**
@@ -389,23 +477,27 @@ function projectX(rot: ViewRotation, u: number, z: number): number {
 }
 
 /**
+ * Depth component of a rotated face normal (nu, 0, nz): > 0 means the
+ * face looks towards the viewer, otherwise it is hidden.
+ */
+function faceTowardsViewer(rot: ViewRotation, nu: number, nz: number): number {
+    return nu * rot.sin + nz * rot.cos;
+}
+
+/**
  * Brightness of a face with model normal (nu, ny, nz) - the dot
  * product of the rotated normal and the light direction.
- * Also returns the depth component, which tells whether the face
- * looks towards the viewer (> 0) or away from them.
  */
-function lightFace(
+function faceBrightness(
     rot: ViewRotation,
     nu: number,
     ny: number,
     nz: number
-): { brightness: number; towardsViewer: number } {
+): number {
     const x = nu * rot.cos - nz * rot.sin;
-    const depth = nu * rot.sin + nz * rot.cos;
-    return {
-        brightness: x * LIGHT[0] + ny * LIGHT[1] + depth * LIGHT[2],
-        towardsViewer: depth,
-    };
+    return (
+        x * LIGHT[0] + ny * LIGHT[1] + faceTowardsViewer(rot, nu, nz) * LIGHT[2]
+    );
 }
 
 const rgbCache = new Map<string, [number, number, number]>();
@@ -426,7 +518,7 @@ function toRGB(color: string): [number, number, number] {
  * color - this matters for the semi-transparent underwater pass,
  * where a second (shading) layer would not cover the first one.
  */
-function shadeColor(color: string, brightness: number): string {
+function mixShade(color: string, brightness: number, alpha: number): string {
     const delta = brightness - NEUTRAL_BRIGHTNESS;
     const [r, g, b] = toRGB(color);
     const [target, amount] =
@@ -434,7 +526,43 @@ function shadeColor(color: string, brightness: number): string {
             ? [255, Math.min(0.5, delta * 0.5)]
             : [0, Math.min(0.6, -delta * 0.45)];
     const mix = (c: number) => Math.round(c + (target - c) * amount);
-    return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+    return `rgba(${mix(r)}, ${mix(g)}, ${mix(b)}, ${alpha})`;
+}
+
+/**
+ * Brightness is in [-1, 1]; rounded to this many levels, the color
+ * difference between two neighbors is invisible.
+ */
+const SHADE_LEVELS = 128;
+
+/**
+ * Shaded colors are cached - otherwise every face would build a new
+ * color string every frame, and all that garbage must be collected
+ * later (on slow phones the collection is a visible hiccup).
+ */
+const shadeCache = new Map<string, Array<string>>();
+
+/** shaded color, opaque (alpha 1) or fully transparent (alpha 0) */
+function shadeColor(
+    color: string,
+    brightness: number,
+    alpha: 0 | 1 = 1
+): string {
+    const key = alpha === 1 ? color : color + '/0';
+    let levels = shadeCache.get(key);
+    if (!levels) {
+        levels = new Array(SHADE_LEVELS + 1);
+        shadeCache.set(key, levels);
+    }
+    const level = Math.round(
+        ((Math.max(-1, Math.min(1, brightness)) + 1) / 2) * SHADE_LEVELS
+    );
+    let shaded = levels[level];
+    if (shaded === undefined) {
+        shaded = mixShade(color, (level / SHADE_LEVELS) * 2 - 1, alpha);
+        levels[level] = shaded;
+    }
+    return shaded;
 }
 
 /**
@@ -443,41 +571,71 @@ function shadeColor(color: string, brightness: number): string {
  */
 type Fade = { from: number; to: number } | null;
 
+/** fills the current path (built by the caller) with the shaded color */
 function fillShaded(
     ctx: CanvasRenderingContext2D,
-    points: Array<Vec2>,
     color: string,
     brightness: number,
     fade: Fade
 ): void {
-    ctx.beginPath();
-    points.forEach(([x, y], i) =>
-        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
-    );
-    ctx.closePath();
-    const shaded = shadeColor(color, brightness);
     if (fade) {
-        // the same color, only its alpha goes to zero ("rgb(...)" ->
-        // "rgba(..., 0)"); a gradient on such a small area is cheap
+        // the same color, only its alpha goes to zero;
+        // a gradient on such a small area is cheap
         const gradient = ctx.createLinearGradient(0, fade.from, 0, fade.to);
-        gradient.addColorStop(0, shaded);
-        gradient.addColorStop(
-            1,
-            shaded.replace('rgb(', 'rgba(').replace(')', ', 0)')
-        );
+        gradient.addColorStop(0, shadeColor(color, brightness));
+        gradient.addColorStop(1, shadeColor(color, brightness, 0));
         ctx.fillStyle = gradient;
     } else {
-        ctx.fillStyle = shaded;
+        ctx.fillStyle = shadeColor(color, brightness);
     }
     ctx.fill();
 }
 
+/** side face of a prism - an edge of the profile extruded along z */
+interface PrismFace {
+    au: number;
+    ay: number;
+    bu: number;
+    by: number;
+    /** outward unit normal (its z component is 0) */
+    nu: number;
+    ny: number;
+}
+
+/**
+ * Everything about a prism that does not change between frames -
+ * computed once, so drawing does not create any objects.
+ */
+interface PrismData {
+    prism: Prism;
+    faces: Array<PrismFace>;
+    /** u of the profile center */
+    centerU: number;
+}
+
+function preparePrism(prism: Prism): PrismData {
+    const pts = prism.profile;
+    const cu = pts.reduce((acc, p) => acc + p[0], 0) / pts.length;
+    const cy = pts.reduce((acc, p) => acc + p[1], 0) / pts.length;
+    const faces = pts.map(([au, ay], i) => {
+        const [bu, by] = pts[(i + 1) % pts.length];
+        // a perpendicular to the edge, flipped to point outwards
+        let nu = by - ay;
+        let ny = -(bu - au);
+        if (nu * ((au + bu) / 2 - cu) + ny * ((ay + by) / 2 - cy) < 0) {
+            nu = -nu;
+            ny = -ny;
+        }
+        const len = Math.hypot(nu, ny);
+        return { au, ay, bu, by, nu: nu / len, ny: ny / len };
+    });
+    return { prism, faces, centerU: cu };
+}
+
 /** depth of the prism center (bigger = closer to the viewer) */
-function prismDepth(rot: ViewRotation, prism: Prism): number {
-    const cu =
-        prism.profile.reduce((acc, p) => acc + p[0], 0) / prism.profile.length;
+function prismDepth(rot: ViewRotation, data: PrismData): number {
     // the center lies at z = 0
-    return cu * rot.sin;
+    return data.centerU * rot.sin;
 }
 
 /** faces almost perpendicular to the screen are skipped */
@@ -491,59 +649,75 @@ const MIN_VISIBLE = 1e-3;
 function drawPrism(
     ctx: CanvasRenderingContext2D,
     rot: ViewRotation,
-    prism: Prism,
+    data: PrismData,
     color: string,
     fade: Fade = null
 ): void {
-    const pts = prism.profile;
-    const d = prism.halfDepth;
-    const cu = pts.reduce((acc, p) => acc + p[0], 0) / pts.length;
-    const cy = pts.reduce((acc, p) => acc + p[1], 0) / pts.length;
+    const d = data.prism.halfDepth;
 
     // side faces - one per profile edge, extruded along z
-    for (let i = 0; i < pts.length; i++) {
-        const [au, ay] = pts[i];
-        const [bu, by] = pts[(i + 1) % pts.length];
-        // a perpendicular to the edge, flipped to point outwards
-        let nu = by - ay;
-        let ny = -(bu - au);
-        if (nu * ((au + bu) / 2 - cu) + ny * ((ay + by) / 2 - cy) < 0) {
-            nu = -nu;
-            ny = -ny;
-        }
-        const len = Math.hypot(nu, ny);
-        const light = lightFace(rot, nu / len, ny / len, 0);
-        if (light.towardsViewer < MIN_VISIBLE) {
+    for (const f of data.faces) {
+        if (faceTowardsViewer(rot, f.nu, 0) < MIN_VISIBLE) {
             continue;
         }
-        fillShaded(
-            ctx,
-            [
-                [projectX(rot, au, -d), ay],
-                [projectX(rot, bu, -d), by],
-                [projectX(rot, bu, d), by],
-                [projectX(rot, au, d), ay],
-            ],
-            color,
-            light.brightness,
-            fade
-        );
+        ctx.beginPath();
+        ctx.moveTo(projectX(rot, f.au, -d), f.ay);
+        ctx.lineTo(projectX(rot, f.bu, -d), f.by);
+        ctx.lineTo(projectX(rot, f.bu, d), f.by);
+        ctx.lineTo(projectX(rot, f.au, d), f.ay);
+        ctx.closePath();
+        fillShaded(ctx, color, faceBrightness(rot, f.nu, f.ny, 0), fade);
     }
 
     // caps - the logo outline itself, on both sides of the prism
-    for (const z of [d, -d]) {
-        const light = lightFace(rot, 0, 0, Math.sign(z));
-        if (light.towardsViewer < MIN_VISIBLE) {
-            continue;
-        }
-        fillShaded(
-            ctx,
-            pts.map(([u, y]) => [projectX(rot, u, z), y]),
-            color,
-            light.brightness,
-            fade
-        );
+    drawPrismCap(ctx, rot, data, color, fade, d);
+    drawPrismCap(ctx, rot, data, color, fade, -d);
+}
+
+function drawPrismCap(
+    ctx: CanvasRenderingContext2D,
+    rot: ViewRotation,
+    data: PrismData,
+    color: string,
+    fade: Fade,
+    z: number
+): void {
+    const nz = Math.sign(z);
+    if (faceTowardsViewer(rot, 0, nz) < MIN_VISIBLE) {
+        return;
     }
+    const pts = data.prism.profile;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+        const x = projectX(rot, pts[i][0], z);
+        if (i === 0) {
+            ctx.moveTo(x, pts[i][1]);
+        } else {
+            ctx.lineTo(x, pts[i][1]);
+        }
+    }
+    ctx.closePath();
+    fillShaded(ctx, color, faceBrightness(rot, 0, 0, nz), fade);
+}
+
+/**
+ * The glass gradient is in periscope (logo) coordinates, so it never
+ * changes - one per canvas context is enough.
+ */
+const glassGradients = new WeakMap<CanvasRenderingContext2D, CanvasGradient>();
+
+function glassGradient(
+    ctx: CanvasRenderingContext2D,
+    style: GameStyle
+): CanvasGradient {
+    let g = glassGradients.get(ctx);
+    if (!g) {
+        g = ctx.createLinearGradient(0, LENS_GLASS.y0, 0, LENS_GLASS.y1);
+        g.addColorStop(0, style.periscopeGlass);
+        g.addColorStop(1, style.periscope);
+        glassGradients.set(ctx, g);
+    }
+    return g;
 }
 
 /** glass is visible only when the lens front face is turned to us */
@@ -553,17 +727,13 @@ function drawLensGlass(
     style: GameStyle
 ): void {
     const front = PERISCOPE_LENS.profile[1][0];
-    const light = lightFace(rot, 1, 0, 0);
-    if (light.towardsViewer < MIN_VISIBLE) {
+    if (faceTowardsViewer(rot, 1, 0) < MIN_VISIBLE) {
         return;
     }
     const { y0, y1, halfDepth } = LENS_GLASS;
     const left = projectX(rot, front, halfDepth);
     const right = projectX(rot, front, -halfDepth);
-    const g = ctx.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, style.periscopeGlass);
-    g.addColorStop(1, style.periscope);
-    ctx.fillStyle = g;
+    ctx.fillStyle = glassGradient(ctx, style);
     ctx.fillRect(left, y0, right - left, y1 - y0);
     // a small reflection makes the glass look glossy
     ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
@@ -582,15 +752,49 @@ function periscopeY(state: GameState): number {
     );
 }
 
+interface PeriscopeBody {
+    data: PrismData;
+    color: 'periscope' | 'periscopeAccent';
+    glass: boolean;
+    /** depth in the current frame (for sorting) */
+    depth: number;
+}
+
+/** bodies of the periscope, prepared once and reused in every frame */
+const PERISCOPE_BODIES: Array<PeriscopeBody> = [
+    {
+        data: preparePrism(PERISCOPE_TUBE),
+        color: 'periscope',
+        glass: false,
+        depth: 0,
+    },
+    {
+        data: preparePrism(PERISCOPE_HEAD),
+        color: 'periscopeAccent',
+        glass: false,
+        depth: 0,
+    },
+    {
+        data: preparePrism(PERISCOPE_LENS),
+        color: 'periscope',
+        glass: true,
+        depth: 0,
+    },
+];
+
+const farthestFirst = (a: PeriscopeBody, b: PeriscopeBody) => a.depth - b.depth;
+
+/** reused in every frame instead of creating new objects */
+const periscopeRotation: ViewRotation = { cos: 1, sin: 0 };
+const underwaterFade = { from: 0, to: 0 };
+
 /**
  * Draws the periscope. Normally (painter's algorithm) farther bodies
  * go first and nearer ones cover them; when the periscope looks away
  * from us, the lens is behind the head and the order flips.
  *
- * With `behind = true` everything is drawn in the "destination-over"
- * mode, where each new shape goes *behind* the already painted ones -
- * so the order must be reversed: nearest bodies first. Under water
- * the bodies also fade out with depth.
+ * With `behind = true` it is the underwater part: the bodies fade out
+ * with depth and the glass is skipped.
  */
 function drawPeriscope(
     ctx: CanvasRenderingContext2D,
@@ -599,10 +803,9 @@ function drawPeriscope(
     behind: boolean = false
 ): void {
     const p = state.periscope;
-    const rot: ViewRotation = {
-        cos: Math.cos(p.heading),
-        sin: Math.sin(p.heading),
-    };
+    const rot = periscopeRotation;
+    rot.cos = Math.cos(p.heading);
+    rot.sin = Math.sin(p.heading);
     const y = periscopeY(state);
     ctx.save();
     ctx.translate(p.x, y);
@@ -610,30 +813,30 @@ function drawPeriscope(
     ctx.translate(0, -PERISCOPE_ANCHOR_Y);
     // under water the periscope fades with depth - the fading starts at
     // the real water surface at the periscope axis (converted to logo units)
-    const waterline =
-        PERISCOPE_ANCHOR_Y + (surfaceY(state, p.x) - y) / PERISCOPE_SCALE;
-    const fade: Fade = behind
-        ? { from: waterline, to: waterline + UNDERWATER_FADE_DEPTH }
-        : null;
-    const bodies = [
-        { prism: PERISCOPE_TUBE, color: style.periscope, glass: false },
-        { prism: PERISCOPE_HEAD, color: style.periscopeAccent, glass: false },
-        { prism: PERISCOPE_LENS, color: style.periscope, glass: true },
-    ];
-    const direction = behind ? -1 : 1;
-    bodies
-        .map((b) => ({ ...b, depth: prismDepth(rot, b.prism) }))
-        .sort((a, b) => direction * (a.depth - b.depth))
-        .forEach((b) => {
-            // (under water the glass is skipped - it would not fade,
-            // and it is under water only while the periscope emerges)
-            drawPrism(ctx, rot, b.prism, b.color, fade);
-            if (b.glass && !behind) {
-                drawLensGlass(ctx, rot, style);
-            }
-        });
+    let fade: Fade = null;
+    if (behind) {
+        fade = underwaterFade;
+        fade.from =
+            PERISCOPE_ANCHOR_Y + (surfaceY(state, p.x) - y) / PERISCOPE_SCALE;
+        fade.to = fade.from + UNDERWATER_FADE_DEPTH;
+    }
+    for (const b of PERISCOPE_BODIES) {
+        b.depth = prismDepth(rot, b.data);
+    }
+    // in place - sorting 3 items costs nothing, a new array would
+    PERISCOPE_BODIES.sort(farthestFirst);
+    for (const b of PERISCOPE_BODIES) {
+        // (under water the glass is skipped - it would not fade,
+        // and it is under water only while the periscope emerges)
+        drawPrism(ctx, rot, b.data, style[b.color], fade);
+        if (b.glass && !behind) {
+            drawLensGlass(ctx, rot, style);
+        }
+    }
     ctx.restore();
 }
+
+const SIGHT_LINE_DASH = [4, 5];
 
 /**
  * A dashed "line of sight" from the lens to the spotted word - only
@@ -658,14 +861,18 @@ function drawSightLine(
     const lensX = p.x + facing * lensU * PERISCOPE_SCALE;
     const lensY =
         periscopeY(state) + (lensV - PERISCOPE_ANCHOR_Y) * PERISCOPE_SCALE;
-    const pose = wordPose(state, word);
-    const targetY = wordBaselineY(state, word, pose, 0) - WORD_FONT_SIZE / 2;
+    const layout = wordLayouts.get(word);
+    if (!layout) {
+        return;
+    }
+    const targetY =
+        wordBaselineY(state, word, layout.pose, 0) - WORD_FONT_SIZE / 2;
 
     ctx.save();
     ctx.strokeStyle = style.periscopeAccent;
     ctx.globalAlpha = 0.5 * wordVisibility(word);
     ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 5]);
+    ctx.setLineDash(SIGHT_LINE_DASH);
     // moving the dash offset in time makes the line "flow"
     ctx.lineDashOffset = -state.waveTime * 20;
     ctx.beginPath();
@@ -684,34 +891,46 @@ export function draw(
     state: GameState,
     style: GameStyle
 ): void {
-    ctx.fillStyle = style.sky;
-    ctx.fillRect(0, 0, state.width, state.height);
-    // back to front: the periscope sails behind the words, the sea
-    // covers lower parts of both, so they look like floating
-    // horizontal scale of the current transformation = device pixel ratio
-    drawPeriscope(ctx, state, style);
-    drawWords(ctx, state, style);
+    // transformation set by the caller (scaling to device pixels)
+    const base = ctx.getTransform();
+    layoutWords(state);
+    sampleSurface(state);
 
-    // Compositing operations say how new pixels combine with the ones
-    // already on the canvas (normally "source-over" = paint over them).
-    //
-    // "destination-out" erases where we paint: the sea area becomes
-    // transparent, the CSS gradient behind the canvas shows through
-    // and lower parts of words and the periscope disappear "under water".
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fill(traceSea(state));
-    // "destination-over" paints *behind* existing pixels: over the opaque
-    // sky the words stay hidden, in the transparent sea they appear -
-    // semi-transparent, so they look like seen through the water
-    ctx.globalCompositeOperation = 'destination-over';
-    drawWords(ctx, state, style, UNDERWATER_OPACITY, false);
-    // the periscope goes behind the underwater words; faces of one body
-    // do not overlap (it is convex), so with opacity nothing shines
-    // through except where bodies overlap (only while it emerges)
+    // The sky and the sea are a static CSS background of the canvas.
+    // The canvas only has to paint the sky between the bottom of the CSS
+    // sky and the wavy surface - a narrow strip instead of the whole area
+    // (on phones, every pixel painted per frame counts).
+    ctx.clearRect(0, 0, state.width, state.height);
+    // (the strip starts a bit higher - its anti-aliased top edge must lie
+    // over the CSS sky, not on the CSS sky/sea boundary, where it would
+    // leave a faint line)
+    const cssSky = Math.min(state.height * CSS_SKY_RATIO, surfaceTop) - 2;
+    traceSky(ctx, cssSky);
+    ctx.fillStyle = style.sky;
+    ctx.fill();
+
+    // Above water: everything is clipped to the area above the surface -
+    // lower parts of the words and the periscope disappear "under water".
+    // (Clipping is cheaper than painting the whole scene and erasing the
+    // sea from it.) Back to front: the periscope sails behind the words.
+    ctx.save();
+    traceSky(ctx, 0);
+    ctx.clip();
+    drawPeriscope(ctx, state, style);
+    drawWords(ctx, state, style, base, 1, true);
+    ctx.restore();
+
+    // Under water: the same, clipped to the sea and semi-transparent,
+    // so it looks like seen through the water. Faces of one body do not
+    // overlap (it is convex), so with opacity nothing shines through
+    // except where bodies overlap (only while the periscope emerges).
+    ctx.save();
+    traceSea(ctx, state);
+    ctx.clip();
     ctx.globalAlpha = UNDERWATER_OPACITY;
     drawPeriscope(ctx, state, style, true);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    drawWords(ctx, state, style, base, UNDERWATER_OPACITY, false);
+    ctx.restore();
 
     // the sight line goes over everything
     drawSightLine(ctx, state, style);
