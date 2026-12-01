@@ -17,6 +17,23 @@
  */
 
 import type { GameState } from './simulation.js';
+import {
+    BOW_HEIGHT,
+    BOW_OFFSET,
+    BOW_TROUGH,
+    BOW_WIDTH,
+    RIPPLE_AMPLITUDE,
+    RIPPLE_COUNT,
+    RIPPLE_FULL_SPEED,
+    RIPPLE_INTERVAL,
+    RIPPLE_LENGTH,
+    RIPPLE_LIFE,
+    RIPPLE_MIN_SPEED,
+    RIPPLE_SPEED,
+    RIPPLE_WIDTH,
+    STERN_OFFSET,
+    STERN_WIDTH,
+} from './config.js';
 
 /**
  * Wake of the moving periscope. While moving, the periscope now and
@@ -46,55 +63,11 @@ export interface Ripple {
     strength: number;
 }
 
-/** max. number of ripples at the same time (size of the pool) */
-const RIPPLE_COUNT = 8;
-
-/** how long a ripple lives (s) */
-const RIPPLE_LIFE = 2;
-
-/** seconds between two ripples while the periscope moves */
-const RIPPLE_INTERVAL = 0.25;
-
-/** min. periscope speed (px/s) which makes ripples */
-const RIPPLE_MIN_SPEED = 20;
-
-/** periscope speed (px/s) which makes ripples of full strength */
-const RIPPLE_FULL_SPEED = 160;
-
-/** max. height of a ripple (px) */
-const RIPPLE_AMPLITUDE = 3.5;
-
-/** speed of the packet moving away from the source (px/s) */
-const RIPPLE_SPEED = 70;
-
-/** distance between crests inside the packet (px) */
-const RIPPLE_LENGTH = 28;
-
-/** half-width of the packet envelope (px) */
-const RIPPLE_WIDTH = 22;
-
 /** beyond 3 widths the envelope is practically zero - skip it */
 const RIPPLE_REACH = 3 * RIPPLE_WIDTH;
 
+/** wave number of the ripples (radians per px) */
 const RIPPLE_K = (2 * Math.PI) / RIPPLE_LENGTH;
-
-/** height of the bow wave crest at full speed (px) */
-const BOW_HEIGHT = 10;
-
-/** distance of the crest from the periscope axis (px; tube is ~12 px wide) */
-const BOW_OFFSET = 24;
-
-/** half-width of the crest (px) */
-const BOW_WIDTH = 15;
-
-/** depth of the trough behind the tube relative to the crest height */
-const BOW_TROUGH = 0.4;
-
-/** distance of the trough from the periscope axis (px) */
-const STERN_OFFSET = 18;
-
-/** half-width of the trough (px) */
-const STERN_WIDTH = 16;
 
 /** beyond this distance from the axis the bow wave is practically zero */
 const BOW_REACH = BOW_OFFSET + 3 * BOW_WIDTH;

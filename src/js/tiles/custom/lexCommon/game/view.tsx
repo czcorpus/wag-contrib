@@ -41,13 +41,8 @@ import {
     seaBackgroundCSS,
 } from './render.js';
 import { Theme } from '../../../../page/theme.js';
-import { createQualityWatch, QUALITY_LEVELS } from './quality.js';
-
-/** max. simulation step in seconds */
-const MAX_DT = 0.1;
-
-/** how often (ms) the debug panel is updated */
-const DEBUG_PERIOD = 500;
+import { createQualityWatch } from './quality.js';
+import { DEBUG_PERIOD, MAX_DT, QUALITY_LEVELS } from './config.js';
 
 /**
  * Frame statistics for the debug panel (shown with #debug in the URL),

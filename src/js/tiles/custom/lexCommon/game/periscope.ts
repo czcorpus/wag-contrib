@@ -17,6 +17,25 @@
  */
 
 import type { FloatingWord, GameState } from './simulation.js';
+import {
+    DIP_APPROACH_DISTANCE,
+    DIP_TAU,
+    EDGE_PADDING,
+    FLOAT_SAMPLES,
+    FLOAT_SPAN,
+    FLOAT_TAU,
+    LIFT_SPEED,
+    MAX_SPEED,
+    SIGHT_RANGE,
+    SPOT_MIN_AGE,
+    SPRING_STIFFNESS,
+    TRAVEL_END_DISTANCE,
+    TRAVEL_START_DISTANCE,
+    TURN_MIN_SPEED,
+    TURN_SPEED,
+    WANDER_TIME,
+    WATCH_DISTANCE,
+} from './config.js';
 
 /**
  * Periscope simulation (pure numbers, same as simulation.ts).
@@ -60,38 +79,8 @@ export interface Periscope {
     traveling: boolean;
 }
 
-/**
- * Spring stiffness (1/s²). Acceleration towards the target is
- * a = k * distance - c * velocity. With c = 2 * sqrt(k) the spring
- * is "critically damped" - it gets to the target as fast as
- * possible without overshooting and oscillating around it.
- */
-const SPRING_STIFFNESS = 5;
+/** critical damping for SPRING_STIFFNESS (see its description) */
 const SPRING_DAMPING = 2 * Math.sqrt(SPRING_STIFFNESS);
-
-const MAX_SPEED = 220;
-
-/**
- * Distances (px) to the target for starting / ending a travel. Two
- * different limits (hysteresis) prevent quick switching back and forth
- * when the distance is just around a single limit.
- */
-const TRAVEL_START_DISTANCE = 40;
-const TRAVEL_END_DISTANCE = 12;
-
-/**
- * The periscope floats on the average surface level under it
- * (sampled over FLOAT_SPAN px) - short ripples average out.
- */
-const FLOAT_SPAN = 70;
-const FLOAT_SAMPLES = 7;
-
-/**
- * Time constant (s) of the vertical smoothing: after FLOAT_TAU seconds
- * the periscope gets ~63 % of the way to the new level. Bigger = calmer,
- * but also more "lagging" behind the waves.
- */
-const FLOAT_TAU = 0.3;
 
 /** surface height function, passed in to avoid a circular import */
 export type SurfaceY = (state: GameState, x: number) => number;
@@ -130,9 +119,6 @@ function updateFloat(
     p.floatY += (target - p.floatY) * (1 - Math.exp(-dt / FLOAT_TAU));
 }
 
-/** how fast the periscope turns (radians per second) */
-const TURN_SPEED = 4.5;
-
 export const HEADING_RIGHT = 0;
 export const HEADING_LEFT = Math.PI;
 
@@ -143,27 +129,6 @@ export const HEADING_LEFT = Math.PI;
 export function periscopeFacing(p: Periscope): number {
     return Math.cos(p.heading);
 }
-
-/** how fast the periscope rises at the beginning (lift units per second) */
-const LIFT_SPEED = 0.6;
-
-/** time constant (s) of lowering/raising when watching a word */
-const DIP_TAU = 0.5;
-
-/**
- * Distance (px) from the watching place where the periscope starts
- * to sink on its way to a word - it is fully down when it arrives.
- */
-const DIP_APPROACH_DISTANCE = 160;
-
-/** max. distance (px) of words the periscope notices on its own */
-const SIGHT_RANGE = 240;
-
-/** distance (px) from a word edge where the periscope stops to watch it */
-const WATCH_DISTANCE = 50;
-
-/** horizontal padding (px) the periscope keeps from canvas edges */
-const EDGE_PADDING = 32;
 
 export function createPeriscope(x: number): Periscope {
     return {
@@ -225,7 +190,9 @@ function chooseTarget(state: GameState, p: Periscope, dt: number): Target {
     if ((!target || p.wanderTimer <= 0) && state.words.length > 0) {
         target = state.words[Math.floor(state.random() * state.words.length)];
         p.wanderTarget = target.text;
-        p.wanderTimer = 4 + state.random() * 4;
+        p.wanderTimer =
+            WANDER_TIME.min +
+            state.random() * (WANDER_TIME.max - WANDER_TIME.min);
     }
     return target
         ? setTarget(watchPosition(p, target), target)
@@ -257,7 +224,7 @@ function findSpotted(state: GameState, p: Periscope): FloatingWord | null {
     let bestDist = SIGHT_RANGE;
     for (const w of state.words) {
         const dist = Math.abs(w.x - p.x) - w.width / 2;
-        if (dist < bestDist && w.age > 0.5) {
+        if (dist < bestDist && w.age > SPOT_MIN_AGE) {
             best = w;
             bestDist = dist;
         }
@@ -310,7 +277,7 @@ export function stepPeriscope(
     let desired = p.targetHeading;
     if (spotted) {
         desired = spotted.x >= p.x ? HEADING_RIGHT : HEADING_LEFT;
-    } else if (Math.abs(p.vx) > 15) {
+    } else if (Math.abs(p.vx) > TURN_MIN_SPEED) {
         desired = p.vx > 0 ? HEADING_RIGHT : HEADING_LEFT;
     }
     if (desired !== p.targetHeading) {

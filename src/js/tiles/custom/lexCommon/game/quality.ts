@@ -16,51 +16,19 @@
  * limitations under the License.
  */
 
-/**
- * Quality levels, from the best one. requestAnimationFrame follows the
- * display refresh rate, which is 120 Hz or more on many screens - twice
- * the work for a slow sea animation nobody would notice, so we never
- * go over 60 fps. Phones have 3x screens, but the number of pixels
- * grows with the square (3x = 9 pixels per CSS pixel, 2x = 4), so we
- * never go over 2x either.
- *
- * When a device cannot keep up, the game steps down: fewer pixels first
- * (hardly visible on small sharp screens), fewer frames as a last resort.
- */
-export const QUALITY_LEVELS: Array<QualityLevel> = [
-    { maxDpr: 2, maxFps: 60 },
-    { maxDpr: 1.5, maxFps: 60 },
-    { maxDpr: 1, maxFps: 60 },
-    { maxDpr: 1, maxFps: 30 },
-];
+import {
+    LATE_INTERVAL,
+    MAX_LATE_RATIO,
+    MAX_WORK_SHARE,
+    PAUSE_INTERVAL,
+    QUALITY_LEVELS,
+    QUALITY_WARMUP,
+    QUALITY_WINDOW,
+    QualityLevel,
+    REQUIRED_IMPROVEMENT,
+} from './config.js';
 
-/** how long (s) the frame rate is watched before deciding about quality */
-const QUALITY_WINDOW = 2;
-
-/** share of late frames in the window which lowers the quality */
-const MAX_LATE_RATIO = 0.2;
-
-/**
- * A frame is late if it came more than this many expected intervals
- * after the previous one (a missed display refresh), or if computing
- * and drawing it alone took more than this share of the interval.
- */
-const LATE_INTERVAL = 1.5;
-const MAX_WORK_SHARE = 0.75;
-
-/**
- * Time (s) after the start when frames are not judged - the page is
- * still loading and the browser is just optimizing our code.
- */
-const QUALITY_WARMUP = 1;
-
-/** a gap (ms) between frames this long is a pause, not a slow frame */
-const PAUSE_INTERVAL = 500;
-
-export interface QualityLevel {
-    maxDpr: number;
-    maxFps: number;
-}
+export type { QualityLevel };
 
 export interface QualityWatch {
     /** the current quality level */
@@ -81,12 +49,6 @@ export interface QualityWatch {
  * Watches the frame rate and lowers the quality when too many frames
  * are late. Pure logic without DOM, so it can be tested in isolation.
  */
-/**
- * After a step down, the share of late frames or the average time
- * between frames must drop at least to this part of what it was -
- * otherwise the step did not help.
- */
-const REQUIRED_IMPROVEMENT = 0.8;
 
 /**
  * Watches the frame rate and lowers the quality when too many frames

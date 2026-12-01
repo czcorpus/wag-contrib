@@ -18,6 +18,23 @@
 
 import { createPeriscope, Periscope, stepPeriscope } from './periscope.js';
 import { createWake, stepWake, Wake, wakeY } from './wake.js';
+import {
+    CALM_WAVE_AMPLITUDE,
+    CALM_WAVE_SPEED,
+    FADE_TIME,
+    HIT_PADDING,
+    MAX_WORDS,
+    PERISCOPE_CLEARANCE,
+    POSE_SAMPLES,
+    SEA_LEVEL_RATIO,
+    SPAWN_INTERVAL,
+    WAVES,
+    WORD_DRIFT_SPEED,
+    WORD_FLEX,
+    WORD_FONT_SIZE,
+    WORD_GAP,
+    WORD_LIFETIME,
+} from './config.js';
 
 /**
  * Pure game simulation - no DOM, no canvas. Everything here
@@ -65,9 +82,6 @@ export interface FloatingWord {
  */
 export type MeasureText = (text: string) => number;
 
-/** font size of floating words in px (used for hit testing) */
-export const WORD_FONT_SIZE = 27;
-
 export interface PointerPosition {
     x: number;
     y: number;
@@ -104,29 +118,6 @@ export interface GameState {
     random: () => number;
 }
 
-/** y of the calm sea surface as a ratio of the canvas height */
-export const SEA_LEVEL_RATIO = 0.45;
-
-/** wave speed and amplitude multipliers in calm mode */
-const CALM_WAVE_SPEED = 0.25;
-const CALM_WAVE_AMPLITUDE = 0.35;
-
-/** max. number of words floating at the same time */
-const MAX_WORDS = 5;
-
-/** time needed for a word to emerge/submerge (seconds) */
-export const FADE_TIME = 1.2;
-
-/** min. free space between two words in px */
-const WORD_GAP = 24;
-
-/**
- * Min. distance (px) of a new word's edge from the periscope axis
- * (the head with the lens reaches ~23 px to both sides) - a word
- * must not emerge right under the periscope.
- */
-const PERISCOPE_CLEARANCE = 40;
-
 export function createState(
     width: number,
     height: number,
@@ -140,13 +131,8 @@ export function createState(
         width,
         height,
         seaLevelRatio: SEA_LEVEL_RATIO,
-        // a few waves with "unrelated" lengths, so the sum
-        // does not look periodic
-        waves: [
-            { amplitude: 4.5, length: 220, speed: 24, phase: 0 },
-            { amplitude: 2.2, length: 97, speed: -14, phase: 1.3 },
-            { amplitude: 1.1, length: 41, speed: 36, phase: 2.1 },
-        ],
+        // copies - the state must not change the configuration
+        waves: WAVES.map((w) => ({ ...w })),
         vocabulary,
         words: [],
         spawnTimer: 0,
@@ -214,10 +200,14 @@ function trySpawnWord(state: GameState, measure: MeasureText): boolean {
                 text,
                 glyphs,
                 x,
-                vx: randomBetween(state, -8, 8),
+                vx: randomBetween(state, -WORD_DRIFT_SPEED, WORD_DRIFT_SPEED),
                 width,
                 age: 0,
-                lifetime: randomBetween(state, 8, 14),
+                lifetime: randomBetween(
+                    state,
+                    WORD_LIFETIME.min,
+                    WORD_LIFETIME.max
+                ),
             });
             return true;
         }
@@ -276,7 +266,11 @@ export function step(state: GameState, dt: number, measure: MeasureText): void {
     state.spawnTimer -= dt;
     if (state.spawnTimer <= 0 && state.words.length < MAX_WORDS) {
         trySpawnWord(state, measure);
-        state.spawnTimer = randomBetween(state, 0.8, 2.5);
+        state.spawnTimer = randomBetween(
+            state,
+            SPAWN_INTERVAL.min,
+            SPAWN_INTERVAL.max
+        );
     }
 
     const hovered = state.pointer
@@ -302,7 +296,7 @@ export function wordAt(
     x: number,
     y: number
 ): FloatingWord | null {
-    const padding = 6;
+    const padding = HIT_PADDING;
     for (const w of state.words) {
         if (wordVisibility(w) < 0.5) {
             continue;
@@ -360,17 +354,8 @@ export function seaSurfaceY(state: GameState, x: number): number {
     return y;
 }
 
-/** number of surface samples under a word used to fit its pose */
-const POSE_SAMPLES = 9;
-
 /** surface heights sampled by wordPose (reused buffer) */
 const poseSamples = new Float64Array(POSE_SAMPLES);
-
-/**
- * How much the word bends with the surface: 0 = rigid plank,
- * 1 = every letter follows the water exactly (a ribbon).
- */
-export const WORD_FLEX = 0.65;
 
 export interface WordPose {
     /** y of the fitted line at the word center */

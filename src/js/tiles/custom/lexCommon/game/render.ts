@@ -24,31 +24,38 @@ import {
     MeasureText,
     WordPose,
     surfaceY,
-    WORD_FONT_SIZE,
     wordBaselineY,
     wordPose,
     wordVisibility,
-    SEA_LEVEL_RATIO,
 } from './simulation.js';
 import { periscopeFacing } from './periscope.js';
+import {
+    CSS_SKY_MARGIN,
+    PALETTE_DARK,
+    PALETTE_LIGHT,
+    PERISCOPE_DIP_DEPTH,
+    PERISCOPE_IDLE_RAISE,
+    PERISCOPE_SCALE,
+    PERISCOPE_SINK_DEPTH,
+    PERISCOPE_TUBE_END,
+    Palette,
+    SEA_LEVEL_RATIO,
+    SIGHT_LINE,
+    SURFACE_STEP,
+    UNDERWATER_FADE_DEPTH,
+    UNDERWATER_OPACITY,
+    WORD_DRAFT,
+    WORD_FONT_SIZE,
+    WORD_FONT_WEIGHT,
+    WORD_OUTLINE_WIDTH,
+    WORD_SINK_DEPTH,
+} from './config.js';
 
-export interface GameStyle {
+export interface GameStyle extends Palette {
     sky: string;
-    seaTop: string;
-    seaBottom: string;
-    word: string;
-    wordSpotted: string;
-    periscope: string;
-    periscopeAccent: string;
-    periscopeGlass: string;
     /** CSS font shorthand used for words (canvas accepts the same syntax) */
     font: string;
 }
-
-/** colors of the Slovoskop logo */
-const LOGO_BLUE = '#093b79';
-const LOGO_BLUE_DARK_VARIANT = '#ced8e4';
-const LOGO_RED = '#f80d39';
 
 function isDarkColor(color: string): boolean {
     const [r, g, b] = Color.importColor(1, color);
@@ -63,38 +70,10 @@ function isDarkColor(color: string): boolean {
  */
 export function createGameStyle(theme: Theme): GameStyle {
     const sky = theme.tileBackgroundColor || '#ffffff';
-    const font = `600 ${WORD_FONT_SIZE}px ${theme.defaultFontFamily}`;
-    if (isDarkColor(sky)) {
-        return {
-            sky,
-            seaTop: '#0d3a66',
-            seaBottom: '#04182e',
-            word: LOGO_BLUE_DARK_VARIANT,
-            wordSpotted: '#ff4d6a',
-            periscope: LOGO_BLUE_DARK_VARIANT,
-            periscopeAccent: LOGO_RED,
-            periscopeGlass: '#8fc4f0',
-            font,
-        };
-    }
-    return {
-        sky,
-        seaTop: '#2f68b0',
-        seaBottom: LOGO_BLUE,
-        word: LOGO_BLUE,
-        wordSpotted: LOGO_RED,
-        periscope: LOGO_BLUE,
-        periscopeAccent: LOGO_RED,
-        periscopeGlass: '#7fb8ec',
-        font,
-    };
+    const font = `${WORD_FONT_WEIGHT} ${WORD_FONT_SIZE}px ${theme.defaultFontFamily}`;
+    const palette = isDarkColor(sky) ? PALETTE_DARK : PALETTE_LIGHT;
+    return { ...palette, sky, font };
 }
-
-/** how deep (px) is the text baseline under the surface */
-const WORD_DRAFT = 0;
-
-/** how deep (px) the word sinks when it disappears */
-const WORD_SINK_DEPTH = 50;
 
 /**
  * Creates text measuring function for the simulation. Font must be
@@ -110,17 +89,11 @@ export function createMeasure(
     };
 }
 
-/** horizontal distance between sampled surface points in px */
-const SURFACE_STEP = 8;
-
-/** opacity of word parts under the water surface */
-const UNDERWATER_OPACITY = 0.3;
-
 /**
  * The CSS background shows the sky color down to this ratio of the
  * height - safely above the highest possible crest (waves + wake).
  */
-const CSS_SKY_RATIO = SEA_LEVEL_RATIO - 0.1;
+const CSS_SKY_RATIO = SEA_LEVEL_RATIO - CSS_SKY_MARGIN;
 
 /**
  * Surface heights sampled every SURFACE_STEP px - computed once per
@@ -194,9 +167,6 @@ export function seaBackgroundCSS(style: GameStyle): string {
         `${style.seaBottom} 100%)`
     );
 }
-
-/** width (px) of the outline around words, in the background color */
-const WORD_OUTLINE_WIDTH = 1;
 
 /**
  * Draws all words. Above water the letters get a thin outline in the
@@ -378,17 +348,17 @@ interface Prism {
 const TUBE_HALF_WIDTH = 24;
 
 /**
- * The tall blue rectangle. It is longer than in the logo (which ends
- * at y = 141), because the periscope does not copy every ripple and
- * a short tube could show its end in a deep wave trough. The part
- * under water is erased anyway.
+ * The tall blue rectangle. It is much longer than in the logo (which
+ * ends at y = 141), because the periscope does not copy every ripple,
+ * rises when it does not watch a word, and a short tube could show its
+ * end in a deep wave trough. Under water it fades out anyway.
  */
 const PERISCOPE_TUBE: Prism = {
     profile: [
         [-24, 57],
         [24, 57],
-        [24, 200],
-        [-24, 200],
+        [24, PERISCOPE_TUBE_END],
+        [-24, PERISCOPE_TUBE_END],
     ],
     halfDepth: TUBE_HALF_WIDTH,
 };
@@ -417,32 +387,17 @@ const PERISCOPE_LENS: Prism = {
 /** glass on the front face of the lens (u = 59) */
 const LENS_GLASS = { y0: 9, y1: 39, halfDepth: 15 };
 
-/** depth (logo units) where the periscope vanishes completely under water */
-const UNDERWATER_FADE_DEPTH = 30;
-
 /** logo y placed on the water surface */
 const PERISCOPE_ANCHOR_Y = 112;
 
 /** center of the lens in (u, y) */
 const PERISCOPE_LENS_CENTER: Vec2 = [46, 24];
 
-/** logo units -> px */
-const PERISCOPE_SCALE = 0.5;
-
 /**
  * Max. horizontal distance (logo units) of any periscope point from its
  * axis, in any rotation: the lens corner at u = 59, z = ±24.
  */
 const PERISCOPE_REACH = Math.hypot(59, TUBE_HALF_WIDTH);
-
-/** how deep (px) the periscope hides when not raised */
-const PERISCOPE_SINK_DEPTH = 75;
-
-/**
- * How much (px) the periscope sinks when watching a word - the lens
- * (normally ~44 px above water) gets down to the word level.
- */
-const PERISCOPE_DIP_DEPTH = 19;
 
 /**
  * Direction towards the light in (screen x, screen y, depth) -
@@ -748,7 +703,10 @@ function periscopeY(state: GameState): number {
     // smoothstep - the dip starts and ends gently
     const dip = p.dip * p.dip * (3 - 2 * p.dip);
     return (
-        floatY + (1 - lift) * PERISCOPE_SINK_DEPTH + dip * PERISCOPE_DIP_DEPTH
+        floatY +
+        (1 - lift) * PERISCOPE_SINK_DEPTH -
+        (1 - dip) * PERISCOPE_IDLE_RAISE +
+        dip * PERISCOPE_DIP_DEPTH
     );
 }
 
@@ -836,8 +794,6 @@ function drawPeriscope(
     ctx.restore();
 }
 
-const SIGHT_LINE_DASH = [4, 5];
-
 /**
  * A dashed "line of sight" from the lens to the spotted word - only
  * for the word the user points at (it answers the user's action).
@@ -870,11 +826,11 @@ function drawSightLine(
 
     ctx.save();
     ctx.strokeStyle = style.periscopeAccent;
-    ctx.globalAlpha = 0.5 * wordVisibility(word);
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash(SIGHT_LINE_DASH);
+    ctx.globalAlpha = SIGHT_LINE.opacity * wordVisibility(word);
+    ctx.lineWidth = SIGHT_LINE.width;
+    ctx.setLineDash(SIGHT_LINE.dash);
     // moving the dash offset in time makes the line "flow"
-    ctx.lineDashOffset = -state.waveTime * 20;
+    ctx.lineDashOffset = -state.waveTime * SIGHT_LINE.speed;
     ctx.beginPath();
     ctx.moveTo(lensX, lensY);
     ctx.lineTo(word.x - Math.sign(word.x - p.x) * (word.width / 2), targetY);
