@@ -24,6 +24,9 @@ import {
     FLOAT_SAMPLES,
     FLOAT_SPAN,
     FLOAT_TAU,
+    LIFT_BOUNCE_COUNT,
+    LIFT_BOUNCE_DAMPING,
+    LIFT_OVERSHOOT,
     LIFT_SPEED,
     MAX_SPEED,
     SIGHT_RANGE,
@@ -232,6 +235,22 @@ function findSpotted(state: GameState, p: Periscope): FloatingWord | null {
     return best;
 }
 
+/**
+ * How deep under its normal height the periscope is while emerging, as
+ * a share of the full depth (1 = fully under water, 0 = normal height,
+ * negative = above it). Emerging is a damped oscillation around the
+ * normal height: a jump out of the water, a few bounces and settling;
+ * the (1 - t) factor makes it end exactly at the normal height when
+ * lift reaches 1.
+ */
+export function emergeDepth(lift: number): number {
+    const swing =
+        Math.exp(-LIFT_BOUNCE_DAMPING * lift) *
+        Math.cos(2 * Math.PI * LIFT_BOUNCE_COUNT * lift) *
+        (1 - lift);
+    return swing < 0 ? swing * LIFT_OVERSHOOT : swing;
+}
+
 export function stepPeriscope(
     state: GameState,
     dt: number,
@@ -239,10 +258,13 @@ export function stepPeriscope(
 ): void {
     const p = state.periscope;
     p.lift = Math.min(1, p.lift + LIFT_SPEED * dt);
+    // while emerging, it just jumps out of the water where it is -
+    // no travelling, no watching words
+    const emerging = p.lift < 1;
 
     const minX = EDGE_PADDING;
     const maxX = state.width - EDGE_PADDING;
-    const target = chooseTarget(state, p, dt);
+    const target = emerging ? setTarget(p.x, null) : chooseTarget(state, p, dt);
     const targetX = Math.max(minX, Math.min(maxX, target.x));
     const distance = Math.abs(targetX - p.x);
     p.traveling = p.traveling
@@ -258,7 +280,7 @@ export function stepPeriscope(
     p.x += p.vx * dt;
     updateFloat(state, p, dt, surfaceY);
 
-    const spotted = findSpotted(state, p);
+    const spotted = emerging ? null : findSpotted(state, p);
     p.spotted = spotted ? spotted.text : null;
 
     // when watching a word, it sinks a bit to look at it from closer

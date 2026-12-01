@@ -28,7 +28,7 @@ import {
     wordPose,
     wordVisibility,
 } from './simulation.js';
-import { periscopeFacing } from './periscope.js';
+import { emergeDepth, periscopeFacing } from './periscope.js';
 import {
     CSS_SKY_MARGIN,
     PALETTE_DARK,
@@ -697,14 +697,12 @@ function drawLensGlass(
 
 function periscopeY(state: GameState): number {
     const p = state.periscope;
-    // ease-out: fast at the beginning, slow at the end
-    const lift = 1 - Math.pow(1 - p.lift, 3);
     const floatY = p.floatY ?? surfaceY(state, p.x);
     // smoothstep - the dip starts and ends gently
     const dip = p.dip * p.dip * (3 - 2 * p.dip);
     return (
         floatY +
-        (1 - lift) * PERISCOPE_SINK_DEPTH -
+        emergeDepth(p.lift) * PERISCOPE_SINK_DEPTH -
         (1 - dip) * PERISCOPE_IDLE_RAISE +
         dip * PERISCOPE_DIP_DEPTH
     );

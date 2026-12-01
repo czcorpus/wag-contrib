@@ -17,11 +17,13 @@
  */
 
 import type { GameState } from './simulation.js';
+import { emergeDepth } from './periscope.js';
 import {
     BOW_HEIGHT,
     BOW_OFFSET,
     BOW_TROUGH,
     BOW_WIDTH,
+    PERISCOPE_SINK_DEPTH,
     RIPPLE_AMPLITUDE,
     RIPPLE_COUNT,
     RIPPLE_FULL_SPEED,
@@ -31,6 +33,11 @@ import {
     RIPPLE_MIN_SPEED,
     RIPPLE_SPEED,
     RIPPLE_WIDTH,
+    SPLASH_FULL_SPEED,
+    SPLASH_MIN_INTERVAL,
+    SPLASH_MIN_STRENGTH,
+    SPLASH_SCALE,
+    SPLASH_STRENGTH,
     STERN_OFFSET,
     STERN_WIDTH,
 } from './config.js';
@@ -59,8 +66,13 @@ export interface Ripple {
     x: number;
     /** seconds since it started */
     age: number;
-    /** 0..1, depends on the periscope speed at the moment of creation */
+    /** height multiplier, depends on what made the ripple and how fast */
     strength: number;
+    /**
+     * Size of the packet: its length, width and speed are multiplied
+     * by this (1 = a ripple of the moving periscope, splashes are bigger)
+     */
+    scale: number;
 }
 
 /** beyond 3 widths the envelope is practically zero - skip it */
@@ -76,6 +88,10 @@ export interface Wake {
     ripples: Array<Ripple>;
     /** seconds until the next ripple may start */
     timer: number;
+    /** emergeDepth() of the periscope in the previous step */
+    lastEmergeDepth: number;
+    /** the last splash ripple (it may get stronger instead of a new one) */
+    lastSplash: Ripple | null;
 }
 
 export function createWake(): Wake {
@@ -85,9 +101,72 @@ export function createWake(): Wake {
             x: 0,
             age: RIPPLE_LIFE,
             strength: 0,
+            scale: 1,
         })),
         timer: 0,
+        lastEmergeDepth: 1,
+        lastSplash: null,
     };
+}
+
+/** starts a ripple at x in the oldest slot of the pool */
+function startRipple(
+    wake: Wake,
+    x: number,
+    strength: number,
+    scale: number
+): Ripple {
+    // a free slot has age >= RIPPLE_LIFE, so it is always among the oldest
+    let slot = wake.ripples[0];
+    for (const r of wake.ripples) {
+        if (r.age > slot.age) {
+            slot = r;
+        }
+    }
+    slot.x = x;
+    slot.age = 0;
+    slot.strength = strength;
+    slot.scale = scale;
+    return slot;
+}
+
+/**
+ * Splashes of the emerging periscope: every time it passes its normal
+ * height while bouncing (i.e. crosses the water level), it sends
+ * a ripple - the faster it goes, the stronger.
+ */
+function splash(state: GameState, dt: number): void {
+    const wake = state.wake;
+    const depth = emergeDepth(state.periscope.lift);
+    const last = wake.lastEmergeDepth;
+    wake.lastEmergeDepth = depth;
+    // depth 0 = exactly the end of emerging, not a crossing
+    if (state.calm || dt <= 0 || depth === 0 || depth > 0 === last > 0) {
+        return;
+    }
+    const speed = (Math.abs(depth - last) / dt) * PERISCOPE_SINK_DEPTH;
+    const strength = SPLASH_STRENGTH * Math.min(1, speed / SPLASH_FULL_SPEED);
+    if (strength < SPLASH_MIN_STRENGTH) {
+        return;
+    }
+    // splashes coming quickly one after another would make a dense
+    // bunch of crests - a quick bounce only strengthens the last one
+    // (the slot may have been reused by a wake ripple in the meantime)
+    const recent = wake.lastSplash;
+    if (
+        recent &&
+        recent.scale === SPLASH_SCALE &&
+        recent.age < SPLASH_MIN_INTERVAL
+    ) {
+        recent.strength = Math.max(recent.strength, strength);
+        return;
+    }
+    wake.lastSplash = startRipple(
+        wake,
+        state.periscope.x,
+        strength,
+        SPLASH_SCALE
+    );
 }
 
 /**
@@ -115,6 +194,7 @@ export function stepWake(state: GameState, dt: number): void {
         }
     }
     wake.timer -= dt;
+    splash(state, dt);
     const p = state.periscope;
     const speed = Math.abs(p.vx);
     // no new ripples on a calm sea (reduced motion) - the existing
@@ -123,17 +203,7 @@ export function stepWake(state: GameState, dt: number): void {
         return;
     }
     wake.timer = RIPPLE_INTERVAL;
-    // reuse the oldest slot (a free one has age >= RIPPLE_LIFE,
-    // so it is always among the oldest)
-    let slot = wake.ripples[0];
-    for (const r of wake.ripples) {
-        if (r.age > slot.age) {
-            slot = r;
-        }
-    }
-    slot.x = p.x;
-    slot.age = 0;
-    slot.strength = wakeStrength(state, speed);
+    startRipple(wake, p.x, wakeStrength(state, speed), 1);
 }
 
 /**
@@ -171,20 +241,22 @@ export function wakeY(state: GameState, x: number): number {
             continue;
         }
         // distance from the packet center
-        const u = Math.abs(x - r.x) - RIPPLE_SPEED * r.age;
-        if (u > RIPPLE_REACH || u < -RIPPLE_REACH) {
+        const u = Math.abs(x - r.x) - RIPPLE_SPEED * r.scale * r.age;
+        const reach = RIPPLE_REACH * r.scale;
+        if (u > reach || u < -reach) {
             continue;
         }
+        const width = RIPPLE_WIDTH * r.scale;
         const t = r.age / RIPPLE_LIFE;
         // smooth start and end, so ripples neither pop up nor vanish
         const fade = Math.sin(Math.PI * Math.sqrt(t)) * (1 - t);
-        const envelope = Math.exp(-(u * u) / (RIPPLE_WIDTH * RIPPLE_WIDTH));
+        const envelope = Math.exp(-(u * u) / (width * width));
         y +=
             RIPPLE_AMPLITUDE *
             r.strength *
             fade *
             envelope *
-            Math.sin(RIPPLE_K * u);
+            Math.sin((RIPPLE_K / r.scale) * u);
     }
     return y;
 }

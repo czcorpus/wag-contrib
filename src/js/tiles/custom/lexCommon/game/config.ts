@@ -173,8 +173,29 @@ export const FLOAT_TAU = 0.3;
 /** how fast the periscope turns (radians per second) */
 export const TURN_SPEED = 4.5;
 
-/** how fast the periscope rises at the beginning (lift units per second) */
-export const LIFT_SPEED = 0.6;
+/**
+ * How fast the periscope emerges at the beginning (lift units per
+ * second, the whole emerging takes 1 / LIFT_SPEED seconds). Meanwhile
+ * it stays where it is and does not watch any words.
+ */
+export const LIFT_SPEED = 1.1;
+
+/**
+ * Emerging is a damped oscillation: the periscope jumps out of the water
+ * above its normal height and bounces a few times before it settles -
+ * quick and a bit comic. Damping says how fast the bouncing fades, count
+ * how many swings fit in the whole emerging (2.5 = up, down, up, down,
+ * settled).
+ */
+export const LIFT_BOUNCE_DAMPING = 2.5;
+export const LIFT_BOUNCE_COUNT = 2.5;
+
+/**
+ * Swings above the normal height are scaled by this - without it the
+ * first jump (it starts from PERISCOPE_SINK_DEPTH) would throw the
+ * periscope out of a small canvas.
+ */
+export const LIFT_OVERSHOOT = 0.5;
 
 /** time constant (s) of lowering/raising when watching a word */
 export const DIP_TAU = 0.5;
@@ -255,10 +276,10 @@ export const PERISCOPE_DIP_DEPTH = 19;
 export const PERISCOPE_IDLE_RAISE = 10;
 
 /** depth (logo units) where the periscope vanishes completely under water */
-export const UNDERWATER_FADE_DEPTH = 100;
+export const UNDERWATER_FADE_DEPTH = 200;
 
 /** logo y where the tube ends (the logo itself ends at y = 141) */
-export const PERISCOPE_TUBE_END = 350;
+export const PERISCOPE_TUBE_END = 400;
 
 /** the dashed "line of sight" to the word the user points at */
 export const SIGHT_LINE = {
@@ -315,6 +336,31 @@ export const STERN_OFFSET = 18;
 
 /** half-width of the trough (px) */
 export const STERN_WIDTH = 16;
+
+/**
+ * Splashes of the emerging periscope - a ripple every time it crosses
+ * the water level while bouncing. Strength is relative to a ripple
+ * of the moving periscope (1 = the same height, RIPPLE_AMPLITUDE).
+ */
+export const SPLASH_STRENGTH = 3;
+
+/** vertical speed (px/s) which makes a splash of full SPLASH_STRENGTH */
+export const SPLASH_FULL_SPEED = 400;
+
+/** weaker splashes are not worth a ripple */
+export const SPLASH_MIN_STRENGTH = 0.05;
+
+/**
+ * Splash ripples are bigger than the wake ones: their length (distance
+ * between crests), width and speed are multiplied by this.
+ */
+export const SPLASH_SCALE = 1.7;
+
+/**
+ * Min. time (s) between two splash ripples - a quicker bounce only
+ * makes the previous ripple stronger, so the crests are not too dense.
+ */
+export const SPLASH_MIN_INTERVAL = 0.35;
 
 // -------------------- rendering & quality ---------------------------------
 
