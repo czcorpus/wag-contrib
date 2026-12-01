@@ -881,7 +881,7 @@ export function draw(
     ctx.save();
     traceSea(ctx, state);
     ctx.clip();
-    ctx.globalAlpha = UNDERWATER_OPACITY;
+    ctx.globalAlpha = style.periscopeUnderwater;
     drawPeriscope(ctx, state, style, true);
     drawWords(ctx, state, style, base, UNDERWATER_OPACITY, false);
     ctx.restore();

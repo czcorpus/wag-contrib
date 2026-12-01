@@ -37,6 +37,12 @@ export interface Palette {
     /** the red head */
     periscopeAccent: string;
     periscopeGlass: string;
+    /**
+     * opacity of the periscope parts under the water surface (words use
+     * UNDERWATER_OPACITY); the light periscope of the dark theme stands
+     * out against the dark sea, so it needs less
+     */
+    periscopeUnderwater: number;
 }
 
 export interface QualityLevel {
@@ -243,6 +249,7 @@ export const PALETTE_LIGHT: Palette = {
     periscope: LOGO_BLUE,
     periscopeAccent: LOGO_RED,
     periscopeGlass: '#7fb8ec',
+    periscopeUnderwater: UNDERWATER_OPACITY,
 };
 
 /** game colors on a dark page background (the dark logo variant) */
@@ -254,6 +261,7 @@ export const PALETTE_DARK: Palette = {
     periscope: LOGO_BLUE_DARK_VARIANT,
     periscopeAccent: LOGO_RED,
     periscopeGlass: '#8fc4f0',
+    periscopeUnderwater: 0.1,
 };
 
 /** logo units -> px */
