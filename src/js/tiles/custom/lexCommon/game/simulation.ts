@@ -28,6 +28,8 @@ import {
     POSE_SAMPLES,
     SEA_LEVEL_RATIO,
     SPAWN_INTERVAL,
+    FIRST_SPAWN_AFTER_LOAD,
+    FIRST_SPAWN_DELAY,
     WAVES,
     WORD_DRIFT_SPEED,
     WORD_FLEX,
@@ -108,6 +110,8 @@ export interface GameState {
     words: Array<FloatingWord>;
     /** seconds remaining until we try to spawn another word */
     spawnTimer: number;
+    /** no word has been spawned yet (we may be waiting for the words) */
+    firstSpawnPending: boolean;
     periscope: Periscope;
     /** ripples behind the moving periscope */
     wake: Wake;
@@ -135,7 +139,8 @@ export function createState(
         waves: WAVES.map((w) => ({ ...w })),
         vocabulary,
         words: [],
-        spawnTimer: 0,
+        spawnTimer: FIRST_SPAWN_DELAY,
+        firstSpawnPending: true,
         periscope: createPeriscope(width / 2),
         wake: createWake(),
         pointer: null,
@@ -155,6 +160,11 @@ export function resize(state: GameState, width: number, height: number): void {
  * so the old ones live out their lifetime and then disappear for good.
  */
 export function setVocabulary(state: GameState, words: Array<string>): void {
+    // loaded words came while the first word is still waiting for them
+    // - no need to wait any longer
+    if (state.firstSpawnPending && words !== state.vocabulary) {
+        state.spawnTimer = Math.min(state.spawnTimer, FIRST_SPAWN_AFTER_LOAD);
+    }
     state.vocabulary = words;
 }
 
@@ -266,6 +276,7 @@ export function step(state: GameState, dt: number, measure: MeasureText): void {
     state.spawnTimer -= dt;
     if (state.spawnTimer <= 0 && state.words.length < MAX_WORDS) {
         trySpawnWord(state, measure);
+        state.firstSpawnPending = false;
         state.spawnTimer = randomBetween(
             state,
             SPAWN_INTERVAL.min,

@@ -135,6 +135,16 @@ export const WORD_LIFETIME: Range = { min: 8, max: 14 };
 /** time (s) between two attempts to spawn a new word (random in the range) */
 export const SPAWN_INTERVAL: Range = { min: 0.8, max: 2.5 };
 
+/**
+ * max. time (s) the first word waits for the words to load - the game
+ * starts with fallback words and we do not want them on the surface
+ * if the loaded ones come a moment later
+ */
+export const FIRST_SPAWN_DELAY = 2;
+
+/** time (s) from loading the words to the first word (if it came sooner) */
+export const FIRST_SPAWN_AFTER_LOAD = 0.3;
+
 /** max. horizontal drift speed of a word (px/s, to either side) */
 export const WORD_DRIFT_SPEED = 8;
 
