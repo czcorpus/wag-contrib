@@ -21,13 +21,21 @@ import { ViewUtils } from 'kombo';
 import { List } from 'cnc-tskit';
 import { GlobalComponents } from '../../../../views/common/index.js';
 import { isDebugMode } from '../model.js';
-import {
-    CQLQuery,
-    CQLToken,
-    CQLTrace,
-    CQLTraceStep,
-} from './trace.js';
+import { CQLQuery, CQLToken, CQLTraceStep } from './trace.js';
+import { LexExtraData } from '../types/dictionary.js';
 import * as S from './styles.js';
+
+/**
+ * Tests debug mode after the component is mounted (the URL hash
+ * is not available on the server)
+ */
+export function useDebugMode(): boolean {
+    const [debug, setDebug] = React.useState(false);
+    React.useEffect(() => {
+        setDebug(isDebugMode());
+    }, []);
+    return debug;
+}
 
 const TOKEN_FIELDS: Array<keyof CQLToken> = [
     'lemma',
@@ -101,29 +109,9 @@ function describeSteps(
     }, steps);
 }
 
-/**
- * Tests debug mode after the component is mounted (the URL hash
- * is not available on the server)
- */
-export function useDebugMode(): boolean {
-    const [debug, setDebug] = React.useState(false);
-    React.useEffect(() => {
-        setDebug(isDebugMode());
-    }, []);
-    return debug;
-}
-
-function lastQuery(trace: CQLTrace): CQLQuery {
-    return List.empty(trace.rules || [])
-        ? trace.query
-        : List.last(trace.rules).query;
-}
-
-export function init(ut: ViewUtils<GlobalComponents>): React.FC<{
-    trace: CQLTrace;
-    cql: { [corpusId: string]: string };
-    searchedCorpusId: string;
-}> {
+export function init(
+    ut: ViewUtils<GlobalComponents>
+): React.FC<{ extraData: LexExtraData }> {
     // -------------------- <DictLevel /> -------------------------------------------
 
     const DictLevel: React.FC<{
@@ -172,24 +160,25 @@ export function init(ut: ViewUtils<GlobalComponents>): React.FC<{
 
     // -------------------- <CQLTraceView /> -------------------------------------------
 
-    const CQLTraceView: React.FC<{
-        trace: CQLTrace;
-        cql: { [corpusId: string]: string };
-        searchedCorpusId: string;
-    }> = (props) => {
-        const lexSteps = describeSteps(
-            props.trace.query,
-            props.trace.rules || []
-        );
-        const lexQuery = lastQuery(props.trace);
+    const CQLTraceView: React.FC<{ extraData: LexExtraData }> = ({
+        extraData,
+    }) => {
+        const trace = extraData.trace;
+        const lexRules = trace.rules || [];
+        const lexSteps = describeSteps(trace.query, lexRules);
+        // corpus rules are applied to the query changed by lexicon rules
+        const lexQuery = List.empty(lexRules)
+            ? trace.query
+            : List.last(lexRules).query;
+        // the searched corpus first
         const corpora = List.sorted(
             (a, b) =>
-                a === props.searchedCorpusId
+                a === extraData.corpusId
                     ? -1
-                    : b === props.searchedCorpusId
+                    : b === extraData.corpusId
                       ? 1
                       : a.localeCompare(b),
-            Object.keys(props.trace.corpora || {})
+            Object.keys(trace.corpora || {})
         );
 
         return (
@@ -200,7 +189,7 @@ export function init(ut: ViewUtils<GlobalComponents>): React.FC<{
                         <span className="rule">
                             {ut.translate('lex_common__trace_base')}
                         </span>{' '}
-                        <code>{formatQuery(props.trace.query)}</code>
+                        <code>{formatQuery(trace.query)}</code>
                     </div>
                     {List.empty(lexSteps) ? (
                         <div className="none">
@@ -230,7 +219,7 @@ export function init(ut: ViewUtils<GlobalComponents>): React.FC<{
                         </thead>
                         <tbody>
                             {List.map((corpusId) => {
-                                const corpus = props.trace.corpora[corpusId];
+                                const corpus = trace.corpora[corpusId];
                                 return (
                                     <tr key={corpusId}>
                                         <th>{corpusId}</th>
@@ -263,7 +252,9 @@ export function init(ut: ViewUtils<GlobalComponents>): React.FC<{
                                             />
                                         </td>
                                         <td>
-                                            <code>{props.cql?.[corpusId]}</code>
+                                            <code>
+                                                {extraData.cql?.[corpusId]}
+                                            </code>
                                         </td>
                                     </tr>
                                 );

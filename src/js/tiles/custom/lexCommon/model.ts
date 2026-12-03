@@ -22,7 +22,7 @@ import { LemmatizationLevel, QueryMatch } from '../../../query/index.js';
 import { Actions as GlobalActions } from '../../../models/actions.js';
 import { Actions } from './actions.js';
 import { getCurrentVariant } from './types/dictionary.js';
-import { getCQLTrace } from './debug/trace.js';
+import { getTracedExtraData } from './debug/trace.js';
 import { getIdWithParent, isValidIjpId, LexApi, LexArgs } from './api.js';
 import { List, pipe } from 'cnc-tskit';
 import { IDataStreaming } from '../../../page/streaming.js';
@@ -63,7 +63,7 @@ export function isDebugMode(): boolean {
 export function isTileVisible(state: LexCommonModelState): boolean {
     return (
         state.easterEgg ||
-        (isDebugMode() && !!getCQLTrace(state.currQueryMatch))
+        (isDebugMode() && !!getTracedExtraData(state.currQueryMatch))
     );
 }
 

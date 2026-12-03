@@ -17,15 +17,7 @@
  */
 
 import { QueryMatch } from '../../../../query/index.js';
-import { isLexQueryMatch } from '../types/dictionary.js';
-
-/**
- * Debug mode is enabled by #debug in the URL (like the game debug panel),
- * it shows CQL trace provided by Frodo (search argument `trace=1`)
- */
-export function isDebugMode(): boolean {
-    return typeof window !== 'undefined' && window.location.hash === '#debug';
-}
+import { isLexQueryMatch, LexExtraData } from '../types/dictionary.js';
 
 export interface CQLToken {
     lemma?: string;
@@ -52,7 +44,8 @@ export interface CQLTraceStep {
 export interface CQLCorpusTrace {
     /**
      * Level of restrictions the query was found with in the corpus
-     * dictionary (tags, pos, any, notFound or notSearched)
+     * dictionary (tags, pos, any, notFound), notSearched is used for corpora
+     * without dictionary and queries of multiple tokens
      */
     dictLevel?: string;
     dictEntries?: Array<string>;
@@ -63,12 +56,18 @@ export interface CQLCorpusTrace {
 
 export interface CQLTrace {
     query: CQLQuery;
-    rules: Array<CQLTraceStep> | null;
+    rules?: Array<CQLTraceStep>;
     corpora: { [corpusId: string]: CQLCorpusTrace };
 }
 
-export function getCQLTrace(currQueryMatch: QueryMatch): CQLTrace | null {
+/**
+ * Returns extra data of the query match if they contain CQL trace
+ * (provided by Frodo on request only, search argument `trace=1`)
+ */
+export function getTracedExtraData(
+    currQueryMatch: QueryMatch
+): LexExtraData | null {
     return isLexQueryMatch(currQueryMatch) && currQueryMatch.extraData?.trace
-        ? currQueryMatch.extraData.trace
+        ? currQueryMatch.extraData
         : null;
 }

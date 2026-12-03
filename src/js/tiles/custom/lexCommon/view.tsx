@@ -22,8 +22,7 @@ import { CoreTileComponentProps, TileComponent } from '../../../page/tile.js';
 import { GlobalComponents } from '../../../views/common/index.js';
 import { Theme } from '../../../page/theme.js';
 import { LexCommonModel } from './model.js';
-import { isLexQueryMatch } from './types/dictionary.js';
-import { getCQLTrace } from './debug/trace.js';
+import { getTracedExtraData } from './debug/trace.js';
 import { init as gameViewInit } from './game/view.js';
 import { init as debugViewInit, useDebugMode } from './debug/view.js';
 
@@ -41,9 +40,11 @@ export function init(
     const LexCommonTileView: React.FC<CoreTileComponentProps> = (props) => {
         const state = useModel(model);
         const debug = useDebugMode();
-        const trace = debug ? getCQLTrace(state.currQueryMatch) : null;
+        const tracedData = debug
+            ? getTracedExtraData(state.currQueryMatch)
+            : null;
 
-        if (!state.easterEgg && !trace) {
+        if (!state.easterEgg && !tracedData) {
             return null;
         }
 
@@ -59,15 +60,7 @@ export function init(
                 {state.easterEgg ? (
                     <SlovoskopGame words={state.easterEggWords} />
                 ) : (
-                    isLexQueryMatch(state.currQueryMatch) && (
-                        <CQLTraceView
-                            trace={trace}
-                            cql={state.currQueryMatch.extraData.cql}
-                            searchedCorpusId={
-                                state.currQueryMatch.extraData.corpusId
-                            }
-                        />
-                    )
+                    <CQLTraceView extraData={tracedData} />
                 )}
             </globalComponents.TileWrapper>
         );
