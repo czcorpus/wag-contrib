@@ -85,7 +85,21 @@
         "lex_common__ssc_failed": "Litujeme, nepodařilo se načíst data z Slovníku spisovné češtiny.",
         "lex_common__assc_not_found": "Položka nebyla nalezena v Akademickém slovníku současné češtiny.",
         "lex_common__ijp_not_found": "Položka nebyla nalezena v Internetové jazykové příručce.",
-        "lex_common__ssc_not_found": "Položka nebyla nalezena v Slovníku spisovné češtiny."
+        "lex_common__ssc_not_found": "Položka nebyla nalezena v Slovníku spisovné češtiny.",
+        "lex_common__trace_lex_rules": "Pravidla hesláře",
+        "lex_common__trace_base": "základ",
+        "lex_common__trace_no_changes": "Žádné pravidlo dotaz nezměnilo.",
+        "lex_common__trace_corpora": "Korpusy",
+        "lex_common__trace_corpus": "korpus",
+        "lex_common__trace_dict": "korpusový slovník",
+        "lex_common__trace_changes": "úpravy",
+        "lex_common__trace_level_tags": "přísně",
+        "lex_common__trace_level_pos": "jen slovní druh",
+        "lex_common__trace_level_any": "bez omezení",
+        "lex_common__trace_level_notFound": "nenalezeno",
+        "lex_common__trace_level_notSearched": "bez slovníku",
+        "lex_common__trace_blocked": "uvolnění zastaveno",
+        "lex_common__trace_alias_of": "kopie z"
     },
     "en-US": {
         "lex_common__main_label": "Wordscope",
@@ -173,6 +187,20 @@
         "lex_common__ssc_failed": "Our apologies, loading data from the Dictionary of Standard Czech failed.",
         "lex_common__assc_not_found": "Item not found in the Academic Dictionary of Contemporary Czech.",
         "lex_common__ijp_not_found": "Item not found in the Internet Language Guide.",
-        "lex_common__ssc_not_found": "Item not found in the Dictionary of Standard Czech."
+        "lex_common__ssc_not_found": "Item not found in the Dictionary of Standard Czech.",
+        "lex_common__trace_lex_rules": "Lexicon rules",
+        "lex_common__trace_base": "base",
+        "lex_common__trace_no_changes": "No rule changed the query.",
+        "lex_common__trace_corpora": "Corpora",
+        "lex_common__trace_corpus": "corpus",
+        "lex_common__trace_dict": "corpus dictionary",
+        "lex_common__trace_changes": "changes",
+        "lex_common__trace_level_tags": "strict",
+        "lex_common__trace_level_pos": "PoS only",
+        "lex_common__trace_level_any": "no restrictions",
+        "lex_common__trace_level_notFound": "not found",
+        "lex_common__trace_level_notSearched": "no dictionary",
+        "lex_common__trace_blocked": "relaxing stopped",
+        "lex_common__trace_alias_of": "copy of"
     }
 }

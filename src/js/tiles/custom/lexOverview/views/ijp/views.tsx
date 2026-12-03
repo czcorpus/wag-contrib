@@ -27,7 +27,7 @@ import {
 } from '../../../lexCommon/types/ijp.js';
 import * as LS from '../style.js';
 import { IJPData } from '../../../lexCommon/types/ijp.js';
-import { initLexComponents } from '../../../lexCommon/views.js';
+import { initLexComponents } from '../../../lexCommon/components.js';
 import { SubtileRow } from '../../../lexCommon/style.js';
 import { Source } from '../../../lexCommon/types/enums.js';
 import { getValidIjpId } from '../../../lexCommon/api.js';

@@ -22,6 +22,7 @@ import { LemmatizationLevel, QueryMatch } from '../../../query/index.js';
 import { Actions as GlobalActions } from '../../../models/actions.js';
 import { Actions } from './actions.js';
 import { getCurrentVariant } from './types/dictionary.js';
+import { getCQLTrace } from './debug/trace.js';
 import { getIdWithParent, isValidIjpId, LexApi, LexArgs } from './api.js';
 import { List, pipe } from 'cnc-tskit';
 import { IDataStreaming } from '../../../page/streaming.js';
@@ -40,10 +41,6 @@ import {
 
 export interface LexCommonModelState {
     currQueryMatch: QueryMatch;
-    /**
-     * Easter egg mode - when user searches for "slovoskop",
-     * the tile becomes visible and shows a small game.
-     */
     easterEgg: boolean;
     easterEggWords: Array<string>;
 }
@@ -56,6 +53,17 @@ export function isEasterEggQuery(qm: QueryMatch | undefined): boolean {
         [qm.word, qm.lemma].some(
             (v) => typeof v === 'string' && v.toLowerCase() === EASTER_EGG_WORD
         )
+    );
+}
+
+export function isDebugMode(): boolean {
+    return typeof window !== 'undefined' && window.location.hash === '#debug';
+}
+
+export function isTileVisible(state: LexCommonModelState): boolean {
+    return (
+        state.easterEgg ||
+        (isDebugMode() && !!getCQLTrace(state.currQueryMatch))
     );
 }
 
@@ -116,12 +124,12 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
             },
             (state, action, dispatch, ds) => {
                 // this instantly hides tile from layout
-                // (unless the easter egg is active)
+                // (unless the easter egg or CQL trace in debug mode is shown)
                 dispatch<typeof Actions.TileDataLoaded>({
                     name: Actions.TileDataLoaded.name,
                     payload: {
                         tileId: this.tileId,
-                        isEmpty: !state.easterEgg,
+                        isEmpty: !isTileVisible(state),
                     },
                 });
                 this.loadData(state, ds, dispatch);
@@ -284,7 +292,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                     name: Actions.TileDataLoaded.name,
                     payload: {
                         tileId: this.tileId,
-                        isEmpty: !state.easterEgg,
+                        isEmpty: !isTileVisible(state),
                     },
                 });
             },

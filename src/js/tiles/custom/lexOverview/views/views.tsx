@@ -31,7 +31,7 @@ import { init as initIjpViews } from './ijp/views.js';
 import { init as initCorpusViews } from './corpus/views.js';
 import * as S from './style.js';
 import { List, pipe, tuple } from 'cnc-tskit';
-import { initLexComponents } from '../../lexCommon/views.js';
+import { initLexComponents } from '../../lexCommon/components.js';
 import { LexItem, LexKey, LexID } from '../../lexCommon/types/dictionary.js';
 import { SubtileRow } from '../../lexCommon/style.js';
 import { Plurality, Source, Uninflected } from '../../lexCommon/types/enums.js';

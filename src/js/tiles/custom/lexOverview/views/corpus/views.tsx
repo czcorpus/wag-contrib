@@ -19,7 +19,7 @@
 import { IActionDispatcher, ViewUtils } from 'kombo';
 import * as React from 'react';
 import { GlobalComponents } from '../../../../../views/common/index.js';
-import { initLexComponents } from '../../../lexCommon/views.js';
+import { initLexComponents } from '../../../lexCommon/components.js';
 import { Source } from '../../../lexCommon/types/enums.js';
 import { SubtileRow } from '../../../lexCommon/style.js';
 import * as S from './style.js';

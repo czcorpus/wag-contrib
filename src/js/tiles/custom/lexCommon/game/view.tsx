@@ -16,14 +16,9 @@
  * limitations under the License.
  */
 
-import { ViewUtils, useModel } from 'kombo';
+import { ViewUtils } from 'kombo';
 import * as React from 'react';
-import {
-    CoreTileComponentProps,
-    TileComponent,
-} from '../../../../page/tile.js';
 import { GlobalComponents } from '../../../../views/common/index.js';
-import { LexCommonModel } from '../model.js';
 import * as S from './styles.js';
 import {
     createState,
@@ -70,10 +65,8 @@ function resetDebugStats(s: DebugStats, now: number): void {
 
 export function init(
     ut: ViewUtils<GlobalComponents>,
-    theme: Theme,
-    model: LexCommonModel
-): TileComponent {
-    const globalComponents = ut.getComponents();
+    theme: Theme
+): React.FC<{ words: Array<string> }> {
     const style = createGameStyle(theme);
 
     const wordUrl = (word: string) =>
@@ -350,28 +343,5 @@ export function init(
         );
     };
 
-    // -------------------- <LexCommonTileView /> ---------------------------------------
-
-    const LexCommonTileView: React.FC<CoreTileComponentProps> = (props) => {
-        const state = useModel(model);
-
-        if (!state.easterEgg) {
-            return null;
-        }
-
-        return (
-            <globalComponents.TileWrapper
-                tileId={props.tileId}
-                isBusy={false}
-                hasData={true}
-                supportsTileReload={props.supportsReloadOnError}
-                isSubtileContainer={props.isSubtileContainer}
-                issueReportingUrl={props.issueReportingUrl}
-            >
-                <SlovoskopGame words={state.easterEggWords} />
-            </globalComponents.TileWrapper>
-        );
-    };
-
-    return LexCommonTileView;
+    return SlovoskopGame;
 }

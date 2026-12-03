@@ -24,7 +24,7 @@ import { CoreTileComponentProps, TileComponent } from '../../../page/tile.js';
 import { UjcNeomatModel } from './model.js';
 import * as S from './style.js';
 import { GlobalComponents } from '../../../views/common/index.js';
-import { initLexComponents } from '../lexCommon/views.js';
+import { initLexComponents } from '../lexCommon/components.js';
 import { overrideFooterStyle } from '../lexCommon/theme.js';
 
 export function init(
