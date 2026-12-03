@@ -85,6 +85,7 @@ export interface IJPData {
     examples: Array<string>;
     notes: Array<string>;
     alternatives: Array<Alternative>;
+    relatedWords: Array<string>;
     isDirect: boolean;
 }
 
@@ -144,6 +145,7 @@ export function mkEmptyData(): IJPData {
         notes: [],
         examples: [],
         alternatives: [],
+        relatedWords: [],
         isDirect: false,
     };
 }

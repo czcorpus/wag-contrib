@@ -407,6 +407,18 @@ export function init(
                         />
                     </SubtileRow>
                 ) : null}
+
+                {props.data.relatedWords && props.data.relatedWords.length > 0 ? (
+                    <SubtileRow>
+                        <span className="key">
+                            {ut.translate('lex_overview__overview_related_words')}
+                            :
+                        </span>
+                        <span className="value">
+                            {props.data.relatedWords.join(', ')}
+                        </span>
+                    </SubtileRow>
+                ) : null}
             </lexComponents.Subtile>
         );
     };
