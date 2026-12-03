@@ -27,6 +27,25 @@
 
 import type { Wave } from './simulation.js';
 
+export const DEFAULT_WORDS = [
+    'chobotnice',
+    'čmelák',
+    'škrkavka',
+    'zmrzlina',
+    'kokrhat',
+    'bublina',
+    'skřítek',
+    'rozmar',
+    'pštros',
+    'vrkat',
+    'mlsný',
+    'šnek',
+    'pohádka',
+    'štěstí',
+    'kormidlo',
+    'maják',
+];
+
 export interface Palette {
     seaTop: string;
     seaBottom: string;

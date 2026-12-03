@@ -40,7 +40,7 @@ import { LexApi } from './api.js';
 import { Source } from './types/enums.js';
 import { isEasterEggQuery } from './model.js';
 import { init as viewInit } from './game/view.js';
-import { DEFAULT_WORDS } from './game/words.js';
+import { DEFAULT_WORDS } from './game/config.js';
 
 export interface LexCommonTileConf extends TileConf {
     apiURL: string;
