@@ -77,7 +77,7 @@ export function init(
     const SrchWordInfo: React.FC<{
         tileId: number;
         corpname: string;
-        data?: {
+        data: {
             abs: number;
             ipm: number;
         };
@@ -87,48 +87,25 @@ export function init(
             source={Source.Corpus}
             corpname={props.corpname}
         >
-            {props.data ? (
-                props.data.abs > 0 ? (
-                    <>
-                        <SubtileRow>
-                            <span className="key">
-                                {ut.translate('wordfreq__freq_bands')}:
-                            </span>
-                            <span
-                                className="value"
-                                style={{ display: 'inline-block' }}
-                            >
-                                <FreqBand ipm={props.data.ipm} />
-                            </span>
-                        </SubtileRow>
-                        <SubtileRow>
-                            <span className="key">
-                                {ut.translate('wordfreq__ipm')}:
-                            </span>
-                            <span className="value">
-                                {ut.formatNumber(props.data.ipm, 2)}
-                            </span>
-                        </SubtileRow>
-                    </>
-                ) : (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate('wordfreq__note')}:
-                        </span>
-                        <span className="value">
-                            {ut.translate(
-                                'wordfreq__word_known_but_nothing_more'
-                            )}
-                        </span>
-                    </SubtileRow>
-                )
-            ) : (
-                <SubtileRow>
-                    <span className="value">
-                        {ut.translate('lex_overview__no_freq')}
-                    </span>
-                </SubtileRow>
-            )}
+            <SubtileRow>
+                <span className="key">
+                    {ut.translate('wordfreq__freq_bands')}:
+                </span>
+                <span
+                    className="value"
+                    style={{ display: 'inline-block' }}
+                >
+                    <FreqBand ipm={props.data.ipm} />
+                </span>
+            </SubtileRow>
+            <SubtileRow>
+                <span className="key">
+                    {ut.translate('wordfreq__ipm')}:
+                </span>
+                <span className="value">
+                    {ut.formatNumber(props.data.ipm, 2)}
+                </span>
+            </SubtileRow>
         </lexComponents.Subtile>
     );
 

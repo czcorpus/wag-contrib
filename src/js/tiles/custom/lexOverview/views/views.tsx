@@ -567,7 +567,7 @@ export function init(
                         />
                     ) : null}
 
-                    {selectedQueryMatch ? (
+                    {selectedQueryMatch && selectedQueryMatch.abs > 0 ? (
                         <corpusViews.Subtile
                             tileId={props.tileId}
                             corpname={state.referenceCorpus}
@@ -576,12 +576,7 @@ export function init(
                                 ipm: selectedQueryMatch.ipm,
                             }}
                         />
-                    ) : (
-                        <corpusViews.Subtile
-                            tileId={props.tileId}
-                            corpname={state.referenceCorpus}
-                        />
-                    )}
+                    ) : null}
 
                     {asscVariantData && asscVariantData.origin ? (
                         <LexOverviewOrigin
