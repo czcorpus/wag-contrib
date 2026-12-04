@@ -22,15 +22,49 @@ import { LemmatizationLevel, QueryMatch } from '../../../query/index.js';
 import { Actions as GlobalActions } from '../../../models/actions.js';
 import { Actions } from './actions.js';
 import { getCurrentVariant } from './types/dictionary.js';
+import { getTracedExtraData } from './debug/trace.js';
 import { getIdWithParent, isValidIjpId, LexApi, LexArgs } from './api.js';
 import { List, pipe } from 'cnc-tskit';
 import { IDataStreaming } from '../../../page/streaming.js';
 import { TileStatelessModel } from '../../../models/tiles/base.js';
 import { isValidSource, Source } from './types/enums.js';
-import { map } from 'rxjs';
+import {
+    catchError,
+    EMPTY,
+    map,
+    Observable,
+    of as rxOf,
+    Subscription,
+    switchMap,
+    timer,
+} from 'rxjs';
 
 export interface LexCommonModelState {
     currQueryMatch: QueryMatch;
+    easterEgg: boolean;
+    easterEggWords: Array<string>;
+}
+
+const EASTER_EGG_WORD = 'slovoskop';
+
+export function isEasterEggQuery(qm: QueryMatch | undefined): boolean {
+    return (
+        !!qm &&
+        [qm.word, qm.lemma].some(
+            (v) => typeof v === 'string' && v.toLowerCase() === EASTER_EGG_WORD
+        )
+    );
+}
+
+export function isDebugMode(): boolean {
+    return typeof window !== 'undefined' && window.location.hash === '#debug';
+}
+
+export function isTileVisible(state: LexCommonModelState): boolean {
+    return (
+        state.easterEgg ||
+        (isDebugMode() && !!getTracedExtraData(state.currQueryMatch))
+    );
 }
 
 export interface LexCommonModelArgs {
@@ -42,10 +76,19 @@ export interface LexCommonModelArgs {
     multiWordSupport: boolean;
     dependentTiles: Array<number>;
     lexApi: LexApi;
+    easterEggWordsURL?: string;
+    easterEggRefreshSecs?: number;
 }
 
 export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
     private readonly lexApi: LexApi;
+
+    private readonly easterEggWordsURL: string | undefined;
+
+    private readonly easterEggRefreshSecs: number;
+
+    /** running loading of easter egg words (so it can be stopped) */
+    private easterEggWordsLoading: Subscription | null = null;
 
     constructor({
         dispatcher,
@@ -56,6 +99,8 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
         dependentTiles,
         lemLevelSupport,
         multiWordSupport,
+        easterEggWordsURL,
+        easterEggRefreshSecs,
     }: LexCommonModelArgs) {
         super({
             dispatcher,
@@ -67,23 +112,43 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
             multiWordSupport,
         });
         this.lexApi = lexApi;
+        this.easterEggWordsURL = easterEggWordsURL;
+        this.easterEggRefreshSecs = easterEggRefreshSecs || 0;
 
         this.addSearchActionHandler(
             (state, action) => {
                 if (!!action.payload?.newQueryMatches) {
                     state.currQueryMatch = action.payload.newQueryMatches[0];
                 }
+                state.easterEgg = isEasterEggQuery(state.currQueryMatch);
             },
             (state, action, dispatch, ds) => {
                 // this instantly hides tile from layout
+                // (unless the easter egg or CQL trace in debug mode is shown)
                 dispatch<typeof Actions.TileDataLoaded>({
                     name: Actions.TileDataLoaded.name,
                     payload: {
                         tileId: this.tileId,
-                        isEmpty: true,
+                        isEmpty: !isTileVisible(state),
                     },
                 });
                 this.loadData(state, ds, dispatch);
+                if (state.easterEgg) {
+                    this.startLoadingEasterEggWords(dispatch);
+                } else {
+                    this.stopLoadingEasterEggWords();
+                }
+            }
+        );
+
+        this.addActionSubtypeHandler(
+            Actions.SetEasterEggWords,
+            (action) => action.payload.tileId === this.tileId,
+            (state, action) => {
+                // an empty list would leave an empty sea - keep the old words
+                if (action.payload.words.length > 0) {
+                    state.easterEggWords = action.payload.words;
+                }
             }
         );
 
@@ -227,7 +292,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                     name: Actions.TileDataLoaded.name,
                     payload: {
                         tileId: this.tileId,
-                        isEmpty: true,
+                        isEmpty: !isTileVisible(state),
                     },
                 });
             },
@@ -235,6 +300,60 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                 console.error('lex api error:', err);
             },
         });
+    }
+
+    private startLoadingEasterEggWords(dispatch: SEDispatcher): void {
+        this.stopLoadingEasterEggWords();
+        const url = this.easterEggWordsURL;
+        if (!url) {
+            return;
+        }
+        // timer(0, period) emits immediately and then every period ms
+        const ticks: Observable<number> =
+            this.easterEggRefreshSecs > 0
+                ? timer(0, this.easterEggRefreshSecs * 1000)
+                : rxOf(0);
+        this.easterEggWordsLoading = ticks
+            .pipe(
+                // switchMap cancels a request still running when the next
+                // tick comes, so slow responses cannot arrive out of order
+                switchMap(() =>
+                    this.lexApi
+                        .getWords(
+                            // every load needs its own stream subgroup -
+                            // the main stream of the search is already used up
+                            this.appServices
+                                .dataStreaming()
+                                .startNewSubgroup(this.tileId),
+                            this.tileId,
+                            url
+                        )
+                        .pipe(
+                            // a failed request must not end the whole refreshing
+                            catchError((err) => {
+                                console.warn(
+                                    'easter egg words not loaded:',
+                                    err
+                                );
+                                return EMPTY;
+                            })
+                        )
+                )
+            )
+            .subscribe((data) => {
+                dispatch<typeof Actions.SetEasterEggWords>({
+                    name: Actions.SetEasterEggWords.name,
+                    payload: {
+                        tileId: this.tileId,
+                        words: data,
+                    },
+                });
+            });
+    }
+
+    private stopLoadingEasterEggWords(): void {
+        this.easterEggWordsLoading?.unsubscribe();
+        this.easterEggWordsLoading = null;
     }
 
     private homonymToGreek(homonym: number): string {

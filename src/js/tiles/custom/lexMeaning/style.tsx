@@ -563,7 +563,7 @@ export const SSCStyle = styled.div<{ theme: Theme }>`
 
     /* (questionable): Disable UA (user agent) emphasis. */
     abbr[title] {
-        text-decoration: none;
+        text-decoration: underline dotted;
     }
 
     // SSC original styles

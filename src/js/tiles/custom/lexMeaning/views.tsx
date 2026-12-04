@@ -26,7 +26,7 @@ import * as S from './style.js';
 import { GlobalComponents } from '../../../views/common/index.js';
 import { SubtileRow } from '../lexCommon/style.js';
 import { Source } from '../lexCommon/types/enums.js';
-import { initLexComponents } from '../lexCommon/views.js';
+import { initLexComponents } from '../lexCommon/components.js';
 import { getErrorMessage, LexResponse } from '../lexCommon/api.js';
 import { SystemMessageType } from '../../../types.js';
 import { useIsomorphicLayoutEffect } from '../../../page/hooks.js';

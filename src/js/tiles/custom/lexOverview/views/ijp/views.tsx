@@ -27,7 +27,7 @@ import {
 } from '../../../lexCommon/types/ijp.js';
 import * as LS from '../style.js';
 import { IJPData } from '../../../lexCommon/types/ijp.js';
-import { initLexComponents } from '../../../lexCommon/views.js';
+import { initLexComponents } from '../../../lexCommon/components.js';
 import { SubtileRow } from '../../../lexCommon/style.js';
 import { Source } from '../../../lexCommon/types/enums.js';
 import { getValidIjpId } from '../../../lexCommon/api.js';
@@ -405,6 +405,18 @@ export function init(
                         <ConjugationTable
                             conjugationData={props.data.conjugation}
                         />
+                    </SubtileRow>
+                ) : null}
+
+                {props.data.relatedWords && props.data.relatedWords.length > 0 ? (
+                    <SubtileRow>
+                        <span className="key">
+                            {ut.translate('lex_overview__overview_related_words')}
+                            :
+                        </span>
+                        <span className="value">
+                            {props.data.relatedWords.join(', ')}
+                        </span>
                     </SubtileRow>
                 ) : null}
             </lexComponents.Subtile>

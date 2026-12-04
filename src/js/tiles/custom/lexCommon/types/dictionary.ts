@@ -17,6 +17,7 @@
  */
 
 import { QueryMatch } from '../../../../query/index.js';
+import { CQLTrace } from '../debug/trace.js';
 import {
     Aspect,
     Gender,
@@ -55,6 +56,8 @@ export interface LexItem {
 export interface LexExtraData {
     corpusId: string;
     variant: LexItem;
+    cql?: { [corpusId: string]: string };
+    trace?: CQLTrace;
 }
 
 export function isLexQueryMatch(

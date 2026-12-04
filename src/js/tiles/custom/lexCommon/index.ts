@@ -38,10 +38,31 @@ import {
 import { LexCommonModel } from './model.js';
 import { LexApi } from './api.js';
 import { Source } from './types/enums.js';
+import { isEasterEggQuery } from './model.js';
+import { init as viewInit } from './view.js';
+import { DEFAULT_WORDS } from './game/config.js';
 
 export interface LexCommonTileConf extends TileConf {
     apiURL: string;
     backlinkConf: Partial<Record<Source, { url: string }>>;
+
+    /**
+     * Words floating on the sea of the "slovoskop" easter egg
+     * (built-in defaults are used if missing).
+     */
+    easterEggWords?: Array<string>;
+
+    /**
+     * URL returning a JSON array of words for the easter egg, loaded
+     * via the data stream (e.g. Frodo's `/dictionary/lex/words`)
+     */
+    easterEggWordsURL?: string;
+
+    /**
+     * If set (> 0), easterEggWordsURL is loaded again every N seconds
+     * while the easter egg is shown.
+     */
+    easterEggRefreshSecs?: number;
 }
 
 export class LexCommonTile implements ITileProvider {
@@ -89,10 +110,8 @@ export class LexCommonTile implements ITileProvider {
             appServices,
             conf.backlinkConf
         );
-        this.label = appServices.importExternalMessage(
-            conf.label || 'lex_common__main_label'
-        );
 
+        const initQueryMatch = List.map(findCurrQueryMatch, queryMatches)[0];
         this.model = new LexCommonModel({
             dispatcher,
             appServices,
@@ -101,11 +120,17 @@ export class LexCommonTile implements ITileProvider {
             lemLevelSupport: this.configuredLemLevels,
             multiWordSupport: this.supportsMultiWordQueries(),
             lexApi: this.lexApi,
+            easterEggWordsURL: conf.easterEggWordsURL,
+            easterEggRefreshSecs: conf.easterEggRefreshSecs,
             initState: {
-                currQueryMatch: List.map(findCurrQueryMatch, queryMatches)[0],
+                currQueryMatch: initQueryMatch,
+                easterEgg: isEasterEggQuery(initQueryMatch),
+                easterEggWords: conf.easterEggWords?.length
+                    ? conf.easterEggWords
+                    : DEFAULT_WORDS,
             },
         });
-        this.view = () => null;
+        this.view = viewInit(ut, theme, this.model);
     }
 
     getIdent(): number {
