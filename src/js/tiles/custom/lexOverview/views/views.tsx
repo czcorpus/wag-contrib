@@ -513,6 +513,8 @@ export function init(
                                     audioLink,
                                     state.playingAudio
                                 ),
+                            ]),
+                            ...buildSubtiles([
                                 ...(isIjpData(state.sourceData.ijp) && !ijpRefId
                                     ? ijpViews.rows(state.sourceData.ijp.data)
                                     : []),
