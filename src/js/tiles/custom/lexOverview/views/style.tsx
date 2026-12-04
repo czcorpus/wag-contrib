@@ -28,6 +28,14 @@ export const LexOverviewTileView = styled(LexTileBase)`
     justify-content: space-between;
 `;
 
+export const NoContent = styled.div<{ theme: Theme }>`
+    text-align: center;
+    font-size: 2.5em;
+    margin: 1em 0;
+    color: ${(props) => props.theme.colorLightText};
+    opacity: 0.5;
+`;
+
 export const DataTable = styled.table<{ theme: Theme }>`
     width: 100%;
     border-collapse: separate;

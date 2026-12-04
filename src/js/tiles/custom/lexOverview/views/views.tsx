@@ -483,6 +483,55 @@ export function init(
             });
         };
 
+        const groups = [
+            ...buildSubtiles([
+                posRow(selectedVariant, state.referenceCorpus),
+                pronunciationRow(
+                    props.tileId,
+                    selectedVariant.variantSource,
+                    pronunciation,
+                    audioLink,
+                    state.playingAudio
+                ),
+            ]),
+            ...buildSubtiles([
+                ...(isIjpData(state.sourceData.ijp) && !ijpRefId
+                    ? ijpViews.rows(state.sourceData.ijp.data)
+                    : []),
+                ijpRefId
+                    ? ijpViews.referenceRow(
+                          ijpRefId,
+                          state.variants,
+                          handleVariantChange,
+                          asscHasForms
+                      )
+                    : null,
+                !state.isBusy && !ijpHasForms && asscHasForms
+                    ? asscViews.formsRow(asscVariantData)
+                    : null,
+                ...(selectedQueryMatch?.abs > 0
+                    ? corpusViews.rows(
+                          state.referenceCorpus,
+                          selectedQueryMatch.ipm
+                      )
+                    : []),
+                originRow(asscVariantData),
+            ]),
+        ];
+
+        const errors = pipe(
+            [state.sourceData.assc, state.sourceData.ijp],
+            List.filter((v) => isAsscError(v) || isIjpError(v)),
+            List.map((v, i) => (
+                <lexComponents.MessageSubtile
+                    key={i}
+                    systemMessageType={SystemMessageType.ERROR}
+                >
+                    {List.map((msg) => ut.translate(msg), getErrorMessage(v))}
+                </lexComponents.MessageSubtile>
+            ))
+        );
+
         return (
             <globalComponents.TileWrapper
                 tileId={props.tileId}
@@ -503,58 +552,14 @@ export function init(
 
                     <lexComponents.SubtileGroups
                         tileId={props.tileId}
-                        groups={[
-                            ...buildSubtiles([
-                                posRow(selectedVariant, state.referenceCorpus),
-                                pronunciationRow(
-                                    props.tileId,
-                                    selectedVariant.variantSource,
-                                    pronunciation,
-                                    audioLink,
-                                    state.playingAudio
-                                ),
-                            ]),
-                            ...buildSubtiles([
-                                ...(isIjpData(state.sourceData.ijp) && !ijpRefId
-                                    ? ijpViews.rows(state.sourceData.ijp.data)
-                                    : []),
-                                ijpRefId
-                                    ? ijpViews.referenceRow(
-                                          ijpRefId,
-                                          state.variants,
-                                          handleVariantChange,
-                                          asscHasForms
-                                      )
-                                    : null,
-                                !state.isBusy && !ijpHasForms && asscHasForms
-                                    ? asscViews.formsRow(asscVariantData)
-                                    : null,
-                                ...(selectedQueryMatch?.abs > 0
-                                    ? corpusViews.rows(
-                                          state.referenceCorpus,
-                                          selectedQueryMatch.ipm
-                                      )
-                                    : []),
-                                originRow(asscVariantData),
-                            ]),
-                        ]}
+                        groups={groups}
                     />
-
-                    {pipe(
-                        [state.sourceData.assc, state.sourceData.ijp],
-                        List.filter((v) => isAsscError(v) || isIjpError(v)),
-                        List.map((v, i) => (
-                            <lexComponents.MessageSubtile
-                                key={i}
-                                systemMessageType={SystemMessageType.ERROR}
-                            >
-                                {List.map(
-                                    (msg) => ut.translate(msg),
-                                    getErrorMessage(v)
-                                )}
-                            </lexComponents.MessageSubtile>
-                        ))
-                    )}
+                    {errors}
+                    {!state.isBusy &&
+                    List.empty(groups) &&
+                    List.empty(errors) ? (
+                        <S.NoContent>¯\_(ツ)_/¯</S.NoContent>
+                    ) : null}
                 </S.LexOverviewTileView>
             </globalComponents.TileWrapper>
         );
