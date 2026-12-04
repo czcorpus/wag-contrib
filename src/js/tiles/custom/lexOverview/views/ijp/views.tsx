@@ -27,8 +27,7 @@ import {
 } from '../../../lexCommon/types/ijp.js';
 import * as LS from '../style.js';
 import { IJPData } from '../../../lexCommon/types/ijp.js';
-import { initLexComponents } from '../../../lexCommon/components.js';
-import { SubtileRow } from '../../../lexCommon/style.js';
+import { SubtileRowSpec } from '../../../lexCommon/subtileBuilder.js';
 import { Source } from '../../../lexCommon/types/enums.js';
 import { getValidIjpId } from '../../../lexCommon/api.js';
 import { LexItem } from '../../../lexCommon/types/dictionary.js';
@@ -38,26 +37,14 @@ export function init(
     dispatcher: IActionDispatcher,
     ut: ViewUtils<GlobalComponents>
 ): {
-    Subtile: React.FC<{
-        tileId: number;
-        data: IJPData;
-    }>;
-    Reference: React.FC<{
-        tileId: number;
-        ijpId: string;
-        variants: Array<LexItem>;
-        handleVariantChange: (variantIdx: number) => void;
-        syllabificationOnly?: boolean;
-    }>;
-    ReferenceRow: React.FC<{
-        ijpId: string;
-        variants: Array<LexItem>;
-        handleVariantChange: (variantIdx: number) => void;
-        syllabificationOnly?: boolean;
-    }>;
+    rows: (data: IJPData) => Array<SubtileRowSpec | null>;
+    referenceRow: (
+        ijpId: string,
+        variants: Array<LexItem>,
+        handleVariantChange: (variantIdx: number) => void,
+        syllabificationOnly?: boolean
+    ) => SubtileRowSpec | null;
 } {
-    const lexComponents = initLexComponents(dispatcher, ut);
-
     // -------------------- <ComparisonTable /> -----------------------------------------------
 
     const ComparisonTable: React.FC<{
@@ -335,164 +322,101 @@ export function init(
         );
     };
 
-    // -------------------- <IjpSubtileView /> -----------------------------------------------
+    // -------------------- rows -----------------------------------------------
 
-    const IjpSubtileView: React.FC<{
-        tileId: number;
-        data: IJPData;
-    }> = (props) => {
-        if (
-            !props.data.syllabification &&
-            !props.data.gender &&
-            !props.data.comparison &&
-            !props.data.grammarCase &&
-            !props.data.conjugation
-        ) {
-            return null;
-        }
+    const footer = { source: Source.IJP };
 
-        return (
-            <lexComponents.Subtile tileId={props.tileId} source={Source.IJP}>
-                {props.data.syllabification ? (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate(
-                                'lex_overview__overview_syllabification'
-                            )}
-                            :
-                        </span>
-                        <span className="value">
-                            {props.data.syllabification}
-                        </span>
-                    </SubtileRow>
-                ) : null}
+    const rows = (data: IJPData): Array<SubtileRowSpec | null> => [
+        data.syllabification
+            ? {
+                  key: 'ijp-syllabification',
+                  footer,
+                  label: ut.translate('lex_overview__overview_syllabification'),
+                  value: data.syllabification,
+              }
+            : null,
+        data.gender
+            ? {
+                  key: 'ijp-gender',
+                  footer,
+                  label: ut.translate('lex_overview__overview_gender'),
+                  value: data.gender,
+              }
+            : null,
+        data.comparison
+            ? {
+                  key: 'ijp-comparison',
+                  footer,
+                  label: ut.translate('lex_overview__forms'),
+                  value: (
+                      <ComparisonTable
+                          positive={data.heading}
+                          comparisonData={data.comparison}
+                      />
+                  ),
+              }
+            : null,
+        data.grammarCase
+            ? {
+                  key: 'ijp-case',
+                  footer,
+                  label: ut.translate('lex_overview__forms'),
+                  value: <CaseTable caseData={data.grammarCase} />,
+              }
+            : null,
+        data.conjugation
+            ? {
+                  key: 'ijp-conjugation',
+                  footer,
+                  label: ut.translate('lex_overview__forms'),
+                  value: (
+                      <ConjugationTable conjugationData={data.conjugation} />
+                  ),
+              }
+            : null,
+        !List.empty(data.relatedWords || [])
+            ? {
+                  key: 'ijp-related-words',
+                  footer,
+                  label: ut.translate('lex_overview__overview_related_words'),
+                  value: data.relatedWords.join(', '),
+              }
+            : null,
+    ];
 
-                {props.data.gender ? (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate('lex_overview__overview_gender')}:
-                        </span>
-                        <span className="value">{props.data.gender}</span>
-                    </SubtileRow>
-                ) : null}
-
-                {props.data.comparison ? (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate('lex_overview__forms')}:
-                        </span>
-                        <ComparisonTable
-                            positive={props.data.heading}
-                            comparisonData={props.data.comparison}
-                        />
-                    </SubtileRow>
-                ) : null}
-
-                {props.data.grammarCase ? (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate('lex_overview__forms')}:
-                        </span>
-                        <CaseTable caseData={props.data.grammarCase} />
-                    </SubtileRow>
-                ) : null}
-
-                {props.data.conjugation ? (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate('lex_overview__forms')}:
-                        </span>
-                        <ConjugationTable
-                            conjugationData={props.data.conjugation}
-                        />
-                    </SubtileRow>
-                ) : null}
-
-                {props.data.relatedWords && props.data.relatedWords.length > 0 ? (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate('lex_overview__overview_related_words')}
-                            :
-                        </span>
-                        <span className="value">
-                            {props.data.relatedWords.join(', ')}
-                        </span>
-                    </SubtileRow>
-                ) : null}
-            </lexComponents.Subtile>
-        );
-    };
-
-    // -------------------- <IjpReferenceSubtileRow /> -----------------------------------------------
-
-    const IjpReferenceSubtileRow: React.FC<{
-        ijpId: string;
-        variants: Array<LexItem>;
-        handleVariantChange: (variantIdx: number) => void;
-        syllabificationOnly?: boolean;
-    }> = (props) => {
-        const validId = getValidIjpId(props.ijpId);
-        const variantIdx = props.variants.findIndex((variant) => {
-            return variant.sources[Source.IJP]?.some(
+    const referenceRow = (
+        ijpId: string,
+        variants: Array<LexItem>,
+        handleVariantChange: (variantIdx: number) => void,
+        syllabificationOnly?: boolean
+    ): SubtileRowSpec | null => {
+        const validId = getValidIjpId(ijpId);
+        const variantIdx = variants.findIndex((variant) =>
+            variant.sources[Source.IJP]?.some(
                 (sourceItem) => sourceItem.id === validId
-            );
-        });
+            )
+        );
         if (variantIdx === -1) {
             return null;
         }
-        return (
-            <SubtileRow>
-                <span className="key">
-                    {props.syllabificationOnly
-                        ? ut.translate('lex_overview__overview_syllabification')
-                        : ut.translate('lex_overview__ijp_reference_key')}
-                    :
-                </span>
+        return {
+            key: 'ijp-reference',
+            footer,
+            label: syllabificationOnly
+                ? ut.translate('lex_overview__overview_syllabification')
+                : ut.translate('lex_overview__ijp_reference_key'),
+            value: (
                 <span className="value">
                     {ut.translate('lex_overview__ijp_reference_value')}{' '}
                     <S.IJPReference
-                        onClick={() => props.handleVariantChange(variantIdx)}
+                        onClick={() => handleVariantChange(variantIdx)}
                     >
-                        {props.variants[variantIdx].key.lemma}
+                        {variants[variantIdx].key.lemma}
                     </S.IJPReference>
                 </span>
-            </SubtileRow>
-        );
+            ),
+        };
     };
 
-    // -------------------- <IjpReferenceSubtile /> -----------------------------------------------
-
-    const IjpReferenceSubtile: React.FC<{
-        tileId: number;
-        ijpId: string;
-        variants: Array<LexItem>;
-        handleVariantChange: (variantIdx: number) => void;
-        syllabificationOnly?: boolean;
-    }> = (props) => {
-        const validId = getValidIjpId(props.ijpId);
-        const variantIdx = props.variants.findIndex((variant) => {
-            return variant.sources[Source.IJP]?.some(
-                (sourceItem) => sourceItem.id === validId
-            );
-        });
-        if (variantIdx === -1) {
-            return null;
-        }
-        return (
-            <lexComponents.Subtile tileId={props.tileId} source={Source.IJP}>
-                <IjpReferenceSubtileRow
-                    ijpId={props.ijpId}
-                    variants={props.variants}
-                    handleVariantChange={props.handleVariantChange}
-                    syllabificationOnly={props.syllabificationOnly}
-                />
-            </lexComponents.Subtile>
-        );
-    };
-
-    return {
-        Subtile: IjpSubtileView,
-        Reference: IjpReferenceSubtile,
-        ReferenceRow: IjpReferenceSubtileRow,
-    };
+    return { rows, referenceRow };
 }

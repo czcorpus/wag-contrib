@@ -21,8 +21,7 @@ import { IActionDispatcher, ViewUtils } from 'kombo';
 import * as React from 'react';
 import { GlobalComponents } from '../../../../../views/common/index.js';
 import * as S from '../style.js';
-import { initLexComponents } from '../../../lexCommon/components.js';
-import { SubtileRow } from '../../../lexCommon/style.js';
+import { SubtileRowSpec } from '../../../lexCommon/subtileBuilder.js';
 import { Source } from '../../../lexCommon/types/enums.js';
 import { FormStruct, VariantData } from '../../../lexCommon/types/assc.js';
 
@@ -30,16 +29,8 @@ export function init(
     dispatcher: IActionDispatcher,
     ut: ViewUtils<GlobalComponents>
 ): {
-    Subtile: React.FC<
-        React.PropsWithChildren<{
-            tileId: number;
-            variant: VariantData;
-            ijpReference?: React.FC;
-        }>
-    >;
+    formsRow: (variant: VariantData) => SubtileRowSpec | null;
 } {
-    const lexComponents = initLexComponents(dispatcher, ut);
-
     // -------------------- <FormsTable /> -----------------------------------------------
 
     const FormsTable: React.FC<{
@@ -72,7 +63,9 @@ export function init(
                                                       {i > 0 ? ', ' : null}
                                                       {value.comment ? (
                                                           <span className="comment">
-                                                              {value.comment}{' '}
+                                                              {
+                                                                  value.comment
+                                                              }{' '}
                                                           </span>
                                                       ) : null}
                                                       {value.value}
@@ -90,33 +83,22 @@ export function init(
         );
     };
 
-    // -------------------- <AsscSubtileView /> -----------------------------------------------
+    // -------------------- rows -----------------------------------------------
 
-    const AsscSubtileView: React.FC<
-        React.PropsWithChildren<{
-            tileId: number;
-            variant: VariantData;
-        }>
-    > = (props) => {
-        return (
-            <lexComponents.Subtile tileId={props.tileId} source={Source.ASSC}>
-                {props.children}
-                {!List.empty(props.variant.forms) ? (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate('lex_overview__forms')}:
-                        </span>
-                        <FormsTable
-                            basicForm={props.variant.key}
-                            forms={props.variant.forms}
-                        />
-                    </SubtileRow>
-                ) : null}
-            </lexComponents.Subtile>
-        );
-    };
+    const formsRow = (variant: VariantData): SubtileRowSpec | null =>
+        List.empty(variant.forms)
+            ? null
+            : {
+                  key: 'assc-forms',
+                  footer: { source: Source.ASSC },
+                  label: ut.translate('lex_overview__forms'),
+                  value: (
+                      <FormsTable
+                          basicForm={variant.key}
+                          forms={variant.forms}
+                      />
+                  ),
+              };
 
-    return {
-        Subtile: AsscSubtileView,
-    };
+    return { formsRow };
 }
