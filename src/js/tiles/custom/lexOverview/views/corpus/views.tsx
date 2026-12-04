@@ -31,7 +31,7 @@ export function init(
     Subtile: React.FC<{
         tileId: number;
         corpname: string;
-        data?: {
+        data: {
             abs: number;
             ipm: number;
         };
