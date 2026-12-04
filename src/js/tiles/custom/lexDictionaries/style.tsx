@@ -66,7 +66,7 @@ export const Tabs = styled.div<{ theme: Theme }>`
     .separator {
         margin: 0 5px;
         font-size: 1.5em;
-        color: ${(props) => props.theme.colorLogoBlue};
+        color: ${(props) => props.theme.switchLinkCurrentColor};
     }
 `;
 
@@ -81,12 +81,13 @@ export const TabButton = styled.span<{ theme: Theme }>`
 
         a {
             text-decoration: none;
-            color: ${(props) => props.theme.colorDefaultText};
+            color: ${(props) => props.theme.switchLinkColor};
         }
     }
 
     span.item.current {
-        border-bottom: 2px solid ${(props) => props.theme.colorLogoBlue};
+        border-bottom: 2px solid
+            ${(props) => props.theme.switchLinkCurrentColor};
     }
 
     span.item.disabled {
@@ -101,7 +102,7 @@ export const TabButton = styled.span<{ theme: Theme }>`
 
     span.item:not(.disabled) a:hover {
         text-decoration: none;
-        color: ${(props) => props.theme.colorLogoBlue};
+        color: ${(props) => props.theme.switchLinkHoverColor};
         cursor: pointer;
     }
 `;
