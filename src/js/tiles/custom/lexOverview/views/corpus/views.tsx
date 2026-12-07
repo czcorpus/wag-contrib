@@ -19,26 +19,16 @@
 import { IActionDispatcher, ViewUtils } from 'kombo';
 import * as React from 'react';
 import { GlobalComponents } from '../../../../../views/common/index.js';
-import { initLexComponents } from '../../../lexCommon/components.js';
+import { SubtileRowSpec } from '../../../lexCommon/subtileBuilder.js';
 import { Source } from '../../../lexCommon/types/enums.js';
-import { SubtileRow } from '../../../lexCommon/style.js';
 import * as S from './style.js';
 
 export function init(
     dispatcher: IActionDispatcher,
     ut: ViewUtils<GlobalComponents>
 ): {
-    Subtile: React.FC<{
-        tileId: number;
-        corpname: string;
-        data: {
-            abs: number;
-            ipm: number;
-        };
-    }>;
+    rows: (corpname: string, ipm: number) => Array<SubtileRowSpec>;
 } {
-    const lexComponents = initLexComponents(dispatcher, ut);
-
     const calcFreqBand = (ipm: number): number => {
         if (!ipm) return 0;
         if (ipm < 0.01) return 1;
@@ -72,44 +62,29 @@ export function init(
         );
     };
 
-    // -------------------- <SrchWordInfo /> ---------------------------------------------------
+    // -------------------- rows -----------------------------------------------
 
-    const SrchWordInfo: React.FC<{
-        tileId: number;
-        corpname: string;
-        data: {
-            abs: number;
-            ipm: number;
-        };
-    }> = (props) => (
-        <lexComponents.Subtile
-            tileId={props.tileId}
-            source={Source.Corpus}
-            corpname={props.corpname}
-        >
-            <SubtileRow>
-                <span className="key">
-                    {ut.translate('wordfreq__freq_bands')}:
-                </span>
-                <span
-                    className="value"
-                    style={{ display: 'inline-block' }}
-                >
-                    <FreqBand ipm={props.data.ipm} />
-                </span>
-            </SubtileRow>
-            <SubtileRow>
-                <span className="key">
-                    {ut.translate('wordfreq__ipm')}:
-                </span>
-                <span className="value">
-                    {ut.formatNumber(props.data.ipm, 2)}
-                </span>
-            </SubtileRow>
-        </lexComponents.Subtile>
-    );
-
-    return {
-        Subtile: SrchWordInfo,
+    const rows = (corpname: string, ipm: number): Array<SubtileRowSpec> => {
+        const footer = { source: Source.Corpus, corpname };
+        return [
+            {
+                key: 'corpus-freq-band',
+                footer,
+                label: ut.translate('wordfreq__freq_bands'),
+                value: (
+                    <span className="value" style={{ display: 'inline-block' }}>
+                        <FreqBand ipm={ipm} />
+                    </span>
+                ),
+            },
+            {
+                key: 'corpus-ipm',
+                footer,
+                label: ut.translate('wordfreq__ipm'),
+                value: ut.formatNumber(ipm, 2),
+            },
+        ];
     };
+
+    return { rows };
 }

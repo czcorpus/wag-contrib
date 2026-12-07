@@ -33,7 +33,10 @@ import * as S from './style.js';
 import { List, pipe, tuple } from 'cnc-tskit';
 import { initLexComponents } from '../../lexCommon/components.js';
 import { LexItem, LexKey, LexID } from '../../lexCommon/types/dictionary.js';
-import { SubtileRow } from '../../lexCommon/style.js';
+import {
+    buildSubtiles,
+    SubtileRowSpec,
+} from '../../lexCommon/subtileBuilder.js';
 import { Plurality, Source, Uninflected } from '../../lexCommon/types/enums.js';
 import { VariantData } from '../../lexCommon/types/assc.js';
 import { Actions } from '../actions.js';
@@ -46,11 +49,6 @@ import {
     isIjpError,
     isValidIjpId,
 } from '../../lexCommon/api.js';
-
-interface BasicOverviewData {
-    pronunciation?: string;
-    audioLink?: string;
-}
 
 export function init(
     dispatcher: IActionDispatcher,
@@ -322,84 +320,66 @@ export function init(
         );
     };
 
-    // -------------------- <LexOverviewBasics /> -----------------------------------------------
+    // -------------------- rows -----------------------------------------------
 
-    const LexOverviewBasics: React.FC<{
-        tileId: number;
-        source: Source;
-        selectedVariant: LexItem;
-        basicOverview: BasicOverviewData;
-        playingAudio: boolean;
-        corpname: string;
-    }> = (props) => {
-        return (
-            <lexComponents.Subtile
-                tileId={props.tileId}
-                source={props.source}
-                corpname={
-                    props.source === Source.Corpus ? props.corpname : null
-                }
-            >
-                {props.basicOverview.pronunciation ? (
-                    <SubtileRow>
-                        <span className="key">
-                            {ut.translate(
-                                'lex_overview__overview_pronunciation'
-                            )}
-                            :
-                        </span>
-                        <span className="value">
-                            {props.basicOverview.pronunciation}
-                            {props.basicOverview.audioLink ? (
-                                <PlayerIcon
-                                    tileId={props.tileId}
-                                    audioLink={props.basicOverview.audioLink}
-                                    isPlaying={props.playingAudio}
-                                />
-                            ) : null}
-                        </span>
-                    </SubtileRow>
-                ) : null}
-                <SubtileRow>
-                    <span className="key">
-                        {ut.translate('lex_overview__overview_part_of_speech')}:
-                    </span>
-                    <span className="value">
-                        {props.selectedVariant.sources[
-                            props.selectedVariant.posSource
-                        ]?.length > 0 &&
-                        !samePos(
-                            props.selectedVariant.sources[
-                                props.selectedVariant.posSource
-                            ]
-                        )
-                            ? translatePoSFromSource(
-                                  props.selectedVariant.sources[
-                                      props.selectedVariant.posSource
-                                  ]
-                              )
-                            : translateMorfology(
-                                  props.selectedVariant.sources[
-                                      props.selectedVariant.posSource
-                                  ][0].key,
-                                  true,
-                                  true,
-                                  false
-                              )}
-                    </span>
-                </SubtileRow>
-            </lexComponents.Subtile>
-        );
+    const posRow = (
+        variant: LexItem,
+        corpname: string
+    ): SubtileRowSpec | null => {
+        if (!variant.posSource || variant.posSource === Source.Empty) {
+            return null;
+        }
+        const posData = variant.sources?.[variant.posSource] || [];
+        return {
+            key: 'pos',
+            footer: {
+                source: variant.posSource,
+                corpname:
+                    variant.posSource === Source.Corpus ? corpname : undefined,
+            },
+            label: ut.translate('lex_overview__overview_part_of_speech'),
+            value: samePos(posData)
+                ? translateMorfology(
+                      List.empty(posData) ? variant.key : posData[0].key,
+                      true,
+                      true,
+                      false
+                  )
+                : translatePoSFromSource(posData),
+        };
     };
 
-    // -------------------- <LexOverviewOrigin /> -----------------------------------------------
+    const pronunciationRow = (
+        tileId: number,
+        source: Source,
+        pronunciation: string | undefined,
+        audioLink: string | undefined,
+        playingAudio: boolean
+    ): SubtileRowSpec | null =>
+        pronunciation
+            ? {
+                  key: 'pronunciation',
+                  footer: { source },
+                  label: ut.translate('lex_overview__overview_pronunciation'),
+                  value: (
+                      <span className="value">
+                          {pronunciation}
+                          {audioLink ? (
+                              <PlayerIcon
+                                  tileId={tileId}
+                                  audioLink={audioLink}
+                                  isPlaying={playingAudio}
+                              />
+                          ) : null}
+                      </span>
+                  ),
+              }
+            : null;
 
-    const LexOverviewOrigin: React.FC<{
-        tileId: number;
-        source: Source;
-        origin: string;
-        variantData: VariantData;
-    }> = (props) => {
+    const originRow = (variantData: VariantData): SubtileRowSpec | null => {
+        if (!variantData?.origin) {
+            return null;
+        }
         const scrollToEtymology = (e) => {
             e.preventDefault();
             const targetId = '#tile-15';
@@ -409,28 +389,21 @@ export function init(
                 history.pushState(null, null, targetId);
             }
         };
-
-        return (
-            <lexComponents.Subtile
-                tileId={props.tileId}
-                source={props.source}
-                more={
-                    props.variantData && props.variantData.key === 'banka'
+        return {
+            key: 'origin',
+            footer: {
+                source: Source.ASSC,
+                more:
+                    variantData.key === 'banka'
                         ? {
                               label: ut.translate('lex_common__source_ces'),
                               onclick: scrollToEtymology,
                           }
-                        : undefined
-                }
-            >
-                <SubtileRow>
-                    <span className="key">
-                        {ut.translate('lex_overview__origin')}:
-                    </span>
-                    <span className="value">{props.origin}</span>
-                </SubtileRow>
-            </lexComponents.Subtile>
-        );
+                        : undefined,
+            },
+            label: ut.translate('lex_overview__origin'),
+            value: variantData.origin,
+        };
     };
 
     // -------------------- <LexOverviewTileView /> -----------------------------------------------
@@ -456,12 +429,11 @@ export function init(
               !!state.sourceData.ijp.data.comparison
             : false;
 
-        const ijpHasReference =
-            selectedVariant.sources &&
-            !List.empty(selectedVariant.sources[Source.IJP] || []) &&
-            !isValidIjpId(selectedVariant.sources[Source.IJP][0].id);
+        const ijpId = selectedVariant.sources?.[Source.IJP]?.[0]?.id;
+        const ijpRefId = ijpId && !isValidIjpId(ijpId) ? ijpId : undefined;
 
-        const basicOverview = {} as BasicOverviewData;
+        let pronunciation: string;
+        let audioLink: string;
         let asscVariantData: VariantData;
         switch (selectedVariant.variantSource) {
             case Source.ASSC:
@@ -475,9 +447,8 @@ export function init(
                         ];
                     // selected variant may not be in detailed data, for example "hranolky" is only mentioned in hranolka/hranolek
                     if (asscVariantData !== undefined) {
-                        basicOverview.pronunciation =
-                            asscVariantData.pronunciation;
-                        basicOverview.audioLink = asscVariantData.audioFile;
+                        pronunciation = asscVariantData.pronunciation;
+                        audioLink = asscVariantData.audioFile;
                     } else {
                         console.warn(
                             `Selected variant ${selectedVariant.key.lemma} ${selectedVariant.key.pos} not found in ASSC data`
@@ -491,8 +462,7 @@ export function init(
                     isIjpData(state.sourceData.ijp) &&
                     state.sourceData.ijp.data
                 ) {
-                    basicOverview.pronunciation =
-                        state.sourceData.ijp.data.pronunciation;
+                    pronunciation = state.sourceData.ijp.data.pronunciation;
                 }
                 break;
         }
@@ -513,6 +483,55 @@ export function init(
             });
         };
 
+        const groups = [
+            ...buildSubtiles([
+                posRow(selectedVariant, state.referenceCorpus),
+                pronunciationRow(
+                    props.tileId,
+                    selectedVariant.variantSource,
+                    pronunciation,
+                    audioLink,
+                    state.playingAudio
+                ),
+            ]),
+            ...buildSubtiles([
+                ...(isIjpData(state.sourceData.ijp) && !ijpRefId
+                    ? ijpViews.rows(state.sourceData.ijp.data)
+                    : []),
+                ijpRefId
+                    ? ijpViews.referenceRow(
+                          ijpRefId,
+                          state.variants,
+                          handleVariantChange,
+                          asscHasForms
+                      )
+                    : null,
+                !state.isBusy && !ijpHasForms && asscHasForms
+                    ? asscViews.formsRow(asscVariantData)
+                    : null,
+                ...(selectedQueryMatch?.abs > 0
+                    ? corpusViews.rows(
+                          state.referenceCorpus,
+                          selectedQueryMatch.ipm
+                      )
+                    : []),
+                originRow(asscVariantData),
+            ]),
+        ];
+
+        const errors = pipe(
+            [state.sourceData.assc, state.sourceData.ijp],
+            List.filter((v) => isAsscError(v) || isIjpError(v)),
+            List.map((v, i) => (
+                <lexComponents.MessageSubtile
+                    key={i}
+                    systemMessageType={SystemMessageType.ERROR}
+                >
+                    {List.map((msg) => ut.translate(msg), getErrorMessage(v))}
+                </lexComponents.MessageSubtile>
+            ))
+        );
+
         return (
             <globalComponents.TileWrapper
                 tileId={props.tileId}
@@ -531,76 +550,16 @@ export function init(
                         handleVariantChange={handleVariantChange}
                     />
 
-                    {selectedVariant.posSource &&
-                    selectedVariant.posSource !== Source.Empty ? (
-                        <LexOverviewBasics
-                            tileId={props.tileId}
-                            source={selectedVariant.posSource}
-                            selectedVariant={selectedVariant}
-                            basicOverview={basicOverview}
-                            playingAudio={state.playingAudio}
-                            corpname={state.referenceCorpus}
-                        />
+                    <lexComponents.SubtileGroups
+                        tileId={props.tileId}
+                        groups={groups}
+                    />
+                    {errors}
+                    {!state.isBusy &&
+                    List.empty(groups) &&
+                    List.empty(errors) ? (
+                        <S.NoContent>¯\_(ツ)_/¯</S.NoContent>
                     ) : null}
-
-                    {isIjpData(state.sourceData.ijp) && !ijpHasReference ? (
-                        <ijpViews.Subtile
-                            tileId={props.tileId}
-                            data={state.sourceData.ijp.data}
-                        />
-                    ) : null}
-
-                    {ijpHasReference ? (
-                        <ijpViews.Reference
-                            tileId={props.tileId}
-                            ijpId={selectedVariant.sources[Source.IJP][0].id}
-                            variants={state.variants}
-                            handleVariantChange={handleVariantChange}
-                            syllabificationOnly={asscHasForms}
-                        />
-                    ) : null}
-
-                    {!state.isBusy && !ijpHasForms && asscHasForms ? (
-                        <asscViews.Subtile
-                            tileId={props.tileId}
-                            variant={asscVariantData}
-                        />
-                    ) : null}
-
-                    {selectedQueryMatch && selectedQueryMatch.abs > 0 ? (
-                        <corpusViews.Subtile
-                            tileId={props.tileId}
-                            corpname={state.referenceCorpus}
-                            data={{
-                                abs: selectedQueryMatch.abs,
-                                ipm: selectedQueryMatch.ipm,
-                            }}
-                        />
-                    ) : null}
-
-                    {asscVariantData && asscVariantData.origin ? (
-                        <LexOverviewOrigin
-                            tileId={props.tileId}
-                            source={Source.ASSC}
-                            origin={asscVariantData.origin}
-                            variantData={asscVariantData}
-                        />
-                    ) : null}
-                    {pipe(
-                        [state.sourceData.assc, state.sourceData.ijp],
-                        List.filter((v) => isAsscError(v) || isIjpError(v)),
-                        List.map((v, i) => (
-                            <lexComponents.MessageSubtile
-                                key={i}
-                                systemMessageType={SystemMessageType.ERROR}
-                            >
-                                {List.map(
-                                    (msg) => ut.translate(msg),
-                                    getErrorMessage(v)
-                                )}
-                            </lexComponents.MessageSubtile>
-                        ))
-                    )}
                 </S.LexOverviewTileView>
             </globalComponents.TileWrapper>
         );

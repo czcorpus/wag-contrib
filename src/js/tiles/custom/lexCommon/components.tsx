@@ -24,6 +24,7 @@ import * as S from './style.js';
 import { List } from 'cnc-tskit';
 import { SystemMessageType } from '../../../types.js';
 import { useShrinkToText } from '../../../page/hooks.js';
+import { SubtileGroup } from './subtileBuilder.js';
 
 export function initLexComponents(
     dispatcher: IActionDispatcher,
@@ -44,6 +45,10 @@ export function initLexComponents(
             className?: string;
         }>
     >;
+    SubtileGroups: React.FC<{
+        tileId: number;
+        groups: Array<SubtileGroup>;
+    }>;
 } {
     const components = ut.getComponents();
 
@@ -169,5 +174,41 @@ export function initLexComponents(
         );
     };
 
-    return { Subtile, MessageSubtile };
+    // -------------------- <SubtileGroups /> ---------------------------------------------------
+
+    const SubtileGroups: React.FC<{
+        tileId: number;
+        groups: Array<SubtileGroup>;
+    }> = (props) => (
+        <>
+            {List.map(
+                (group) => (
+                    <Subtile
+                        key={group.rows[0].key}
+                        tileId={props.tileId}
+                        {...group.footer}
+                    >
+                        {List.map(
+                            (row) => (
+                                <S.SubtileRow key={row.key}>
+                                    <span className="key">{row.label}:</span>
+                                    {typeof row.value === 'object' ? (
+                                        row.value
+                                    ) : (
+                                        <span className="value">
+                                            {row.value}
+                                        </span>
+                                    )}
+                                </S.SubtileRow>
+                            ),
+                            group.rows
+                        )}
+                    </Subtile>
+                ),
+                props.groups
+            )}
+        </>
+    );
+
+    return { Subtile, MessageSubtile, SubtileGroups };
 }
