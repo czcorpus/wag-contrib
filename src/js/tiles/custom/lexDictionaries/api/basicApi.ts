@@ -24,13 +24,13 @@ import { SourceDetails, HTTPHeaders } from '../../../../types.js';
 import { Backlink } from '../../../../page/tile.js';
 import { IDataStreaming } from '../../../../page/streaming.js';
 import { LexDictApi } from './types.js';
-import { Source } from '../../lexCommon/types/enums.js';
+import { PoS, Source } from '../../lexCommon/types/enums.js';
 import { QueryMatch } from '../../../../query/index.js';
 import { getCurrentVariant } from '../../lexCommon/types/dictionary.js';
 
 export interface PSJCDataStructure {
     entries: Array<string>;
-    query: string;
+    queries: Array<string>;
 }
 
 export interface SSJCDataStructure {
@@ -38,7 +38,7 @@ export interface SSJCDataStructure {
         sti: number;
         payload: string;
     }>;
-    query: string;
+    queries: Array<string>;
 }
 
 export interface SSCDataStructure {
@@ -72,7 +72,13 @@ class UjcBasicApi<T> implements LexDictApi<UjcBasicArgs, T> {
             },
             Dict.toEntries(),
             List.filter(([k, v]) => v !== undefined),
-            List.map(([k, v]) => `${k}=${encodeURIComponent(v)}`),
+            List.flatMap(([k, v]) =>
+                List.map(
+                    (item) => `${k}=${encodeURIComponent(item)}`,
+                    // an empty array still produces an empty "q" (= no query)
+                    Array.isArray(v) ? (v.length > 0 ? v : ['']) : [v]
+                )
+            ),
             (x) => x.join('&')
         );
     }
@@ -122,7 +128,29 @@ class UjcBasicApi<T> implements LexDictApi<UjcBasicArgs, T> {
     }
 }
 
-export class UjcPSJCApi extends UjcBasicApi<PSJCDataStructure> {
+/**
+ * Older dictionaries (SSJC, PSJC) list verbs also in their archaic
+ * infinitive form ending with "-ti" (e.g. "dělati" next to "dělat").
+ * For a verb ending with "-t", both variants are sent as multiple
+ * "q" values and the backend merges the results.
+ */
+abstract class UjcVerbVariantsApi<T> extends UjcBasicApi<T> {
+    getArgsFromQueryMatch(queryMatch: QueryMatch): UjcBasicArgs {
+        const variant = getCurrentVariant(queryMatch);
+        const lemma = variant
+            ? variant.key.lemma
+            : queryMatch.lemma || queryMatch.word;
+        const isVerb = variant
+            ? variant.key.pos === PoS.VERB
+            : queryMatch.pos?.[0]?.value === PoS.VERB;
+        if (isVerb && lemma && lemma.endsWith('t')) {
+            return { q: [lemma, lemma + 'i'] };
+        }
+        return { q: lemma };
+    }
+}
+
+export class UjcPSJCApi extends UjcVerbVariantsApi<PSJCDataStructure> {
     getSourceDescription(
         streaming: IDataStreaming,
         tileId: number,
@@ -158,7 +186,7 @@ export class UjcPSJCApi extends UjcBasicApi<PSJCDataStructure> {
     }
 }
 
-export class UjcSSJCApi extends UjcBasicApi<SSJCDataStructure> {
+export class UjcSSJCApi extends UjcVerbVariantsApi<SSJCDataStructure> {
     getSourceDescription(
         streaming: IDataStreaming,
         tileId: number,
