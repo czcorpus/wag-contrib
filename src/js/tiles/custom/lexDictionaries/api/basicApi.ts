@@ -48,11 +48,23 @@ export interface SSCDataStructure {
     }>;
 }
 
-export interface UjcBasicArgs {
+/**
+ * Arguments for dictionaries searched by a word (SSJC, PSJC)
+ */
+export interface UjcQueryArgs {
     q: string | Array<string>;
 }
 
-class UjcBasicApi<T> implements LexDictApi<UjcBasicArgs, T> {
+/**
+ * Arguments for dictionaries accessed directly by entry IDs (SSC)
+ */
+export interface UjcIdArgs {
+    id: Array<string>;
+}
+
+abstract class UjcBasicApi<T, A extends {} = UjcQueryArgs>
+    implements LexDictApi<A, T>
+{
     protected readonly apiURL: string;
 
     private readonly customHeaders: HTTPHeaders;
@@ -75,7 +87,7 @@ class UjcBasicApi<T> implements LexDictApi<UjcBasicArgs, T> {
             List.flatMap(([k, v]) =>
                 List.map(
                     (item) => `${k}=${encodeURIComponent(item)}`,
-                    // an empty array still produces an empty "q" (= no query)
+                    // an empty array still produces an empty value (= no query)
                     Array.isArray(v) ? (v.length > 0 ? v : ['']) : [v]
                 )
             ),
@@ -87,7 +99,7 @@ class UjcBasicApi<T> implements LexDictApi<UjcBasicArgs, T> {
         streaming: IDataStreaming | null,
         tileId: number,
         queryIdx: number,
-        queryArgs: UjcBasicArgs
+        queryArgs: A
     ): Observable<T> {
         return streaming
             ? streaming.registerTileRequest<T>({
@@ -118,14 +130,7 @@ class UjcBasicApi<T> implements LexDictApi<UjcBasicArgs, T> {
         throw new Error('Method not implemented.');
     }
 
-    getArgsFromQueryMatch(queryMatch: QueryMatch): UjcBasicArgs {
-        const variant = getCurrentVariant(queryMatch);
-        if (variant) {
-            return { q: variant.key.lemma };
-        } else {
-            return { q: queryMatch.lemma || queryMatch.word };
-        }
-    }
+    abstract getArgsFromQueryMatch(queryMatch: QueryMatch): A;
 }
 
 /**
@@ -135,7 +140,7 @@ class UjcBasicApi<T> implements LexDictApi<UjcBasicArgs, T> {
  * "q" values and the backend merges the results.
  */
 abstract class UjcVerbVariantsApi<T> extends UjcBasicApi<T> {
-    getArgsFromQueryMatch(queryMatch: QueryMatch): UjcBasicArgs {
+    getArgsFromQueryMatch(queryMatch: QueryMatch): UjcQueryArgs {
         const variant = getCurrentVariant(queryMatch);
         const lemma = variant
             ? variant.key.lemma
@@ -221,7 +226,7 @@ export class UjcSSJCApi extends UjcVerbVariantsApi<SSJCDataStructure> {
     }
 }
 
-export class UjcSSCApi extends UjcBasicApi<SSCDataStructure> {
+export class UjcSSCApi extends UjcBasicApi<SSCDataStructure, UjcIdArgs> {
     getSourceDescription(
         streaming: IDataStreaming,
         tileId: number,
@@ -250,14 +255,14 @@ export class UjcSSCApi extends UjcBasicApi<SSCDataStructure> {
         return null;
     }
 
-    getArgsFromQueryMatch(queryMatch: QueryMatch): UjcBasicArgs {
+    getArgsFromQueryMatch(queryMatch: QueryMatch): UjcIdArgs {
         const variant = getCurrentVariant(queryMatch);
         if (variant) {
             return {
-                q: List.map((v) => v.id, variant.sources[Source.SSC] || []),
+                id: List.map((v) => v.id, variant.sources[Source.SSC] || []),
             };
         } else {
-            return { q: [] };
+            return { id: [] };
         }
     }
 }
