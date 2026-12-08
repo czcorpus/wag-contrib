@@ -32,8 +32,8 @@ export const NoContent = styled.div<{ theme: Theme }>`
     text-align: center;
     font-size: 2.5em;
     margin: 1em 0;
-    color: ${(props) => props.theme.colorLightText};
-    opacity: 0.5;
+    color: ${(props) => props.theme.colorDefaultText};
+    opacity: 0.8;
 `;
 
 export const DataTable = styled.table<{ theme: Theme }>`
