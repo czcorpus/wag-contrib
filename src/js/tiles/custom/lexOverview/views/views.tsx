@@ -396,7 +396,9 @@ export function init(
                 more:
                     variantData.key === 'banka'
                         ? {
-                              label: ut.translate('lex_common__source_ces'),
+                              label:
+                                  '-> ' +
+                                  ut.translate('lex_common__section_history'),
                               onclick: scrollToEtymology,
                           }
                         : undefined,
