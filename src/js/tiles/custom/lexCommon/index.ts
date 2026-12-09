@@ -37,6 +37,7 @@ import {
 } from '../../../page/tile.js';
 import { LexCommonModel } from './model.js';
 import { LexApi } from './api.js';
+import { LexSourceApi } from './sourceApi.js';
 import { Source } from './types/enums.js';
 import { isEasterEggQuery } from './model.js';
 import { init as viewInit } from './view.js';
@@ -104,12 +105,7 @@ export class LexCommonTile implements ITileProvider {
         this.widthFract = widthFract;
         this.dependentTiles = dependentTiles;
         this.configuredLemLevels = conf.lemmatizationLevels || [];
-        this.lexApi = new LexApi(
-            conf.apiURL,
-            conf.srcInfoURL,
-            appServices,
-            conf.backlinkConf
-        );
+        this.lexApi = new LexApi(conf.apiURL, appServices);
 
         const initQueryMatch = List.map(findCurrQueryMatch, queryMatches)[0];
         this.model = new LexCommonModel({
@@ -120,6 +116,11 @@ export class LexCommonTile implements ITileProvider {
             lemLevelSupport: this.configuredLemLevels,
             multiWordSupport: this.supportsMultiWordQueries(),
             lexApi: this.lexApi,
+            sourceApi: new LexSourceApi(
+                conf.srcInfoURL,
+                appServices,
+                conf.backlinkConf
+            ),
             easterEggWordsURL: conf.easterEggWordsURL,
             easterEggRefreshSecs: conf.easterEggRefreshSecs,
             initState: {

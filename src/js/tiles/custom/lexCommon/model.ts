@@ -24,6 +24,7 @@ import { Actions } from './actions.js';
 import { getCurrentVariant } from './types/dictionary.js';
 import { getTracedExtraData } from './debug/trace.js';
 import { getIdWithParent, isValidIjpId, LexApi, LexArgs } from './api.js';
+import { LexSourceApi } from './sourceApi.js';
 import { List, pipe } from 'cnc-tskit';
 import { IDataStreaming } from '../../../page/streaming.js';
 import { TileStatelessModel } from '../../../models/tiles/base.js';
@@ -76,12 +77,15 @@ export interface LexCommonModelArgs {
     multiWordSupport: boolean;
     dependentTiles: Array<number>;
     lexApi: LexApi;
+    sourceApi: LexSourceApi;
     easterEggWordsURL?: string;
     easterEggRefreshSecs?: number;
 }
 
 export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
     private readonly lexApi: LexApi;
+
+    private readonly sourceApi: LexSourceApi;
 
     private readonly easterEggWordsURL: string | undefined;
 
@@ -96,6 +100,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
         tileId,
         appServices,
         lexApi,
+        sourceApi,
         dependentTiles,
         lemLevelSupport,
         multiWordSupport,
@@ -112,6 +117,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
             multiWordSupport,
         });
         this.lexApi = lexApi;
+        this.sourceApi = sourceApi;
         this.easterEggWordsURL = easterEggWordsURL;
         this.easterEggRefreshSecs = easterEggRefreshSecs || 0;
 
@@ -172,7 +178,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
             null,
             (state, action, dispatch) => {
                 const sourceId = action.payload.corpusId; // todo change to sourceId
-                this.lexApi
+                this.sourceApi
                     .getSourceDescription(
                         this.appServices
                             .dataStreaming()
@@ -189,7 +195,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                                 );
                                 if (
                                     variant &&
-                                    this.lexApi.isBacklinkSupported(sourceId)
+                                    this.sourceApi.isBacklinkSupported(sourceId)
                                 ) {
                                     data.backlink = {
                                         key:
@@ -208,7 +214,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                                             );
                                             return {
                                                 label: `${variant.key.lemma}${greek ? ' ' + greek : ''}`,
-                                                url: this.lexApi
+                                                url: this.sourceApi
                                                     .getBacklinkURL(
                                                         sourceId as Source,
                                                         sourceItem.id

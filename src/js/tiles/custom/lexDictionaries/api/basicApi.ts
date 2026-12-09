@@ -27,6 +27,7 @@ import { LexDictApi } from './types.js';
 import { PoS, Source } from '../../lexCommon/types/enums.js';
 import { QueryMatch } from '../../../../query/index.js';
 import { getCurrentVariant } from '../../lexCommon/types/dictionary.js';
+import { getSourceDetails } from '../../lexCommon/sources.js';
 
 export interface PSJCDataStructure {
     entries: Array<string>;
@@ -65,6 +66,8 @@ export interface UjcIdArgs {
 abstract class UjcBasicApi<T, A extends {} = UjcQueryArgs>
     implements LexDictApi<A, T>
 {
+    protected abstract readonly source: Source;
+
     protected readonly apiURL: string;
 
     private readonly customHeaders: HTTPHeaders;
@@ -123,7 +126,7 @@ abstract class UjcBasicApi<T, A extends {} = UjcQueryArgs>
         lang: string,
         corpname: string
     ): Observable<SourceDetails> {
-        throw new Error('Method not implemented.');
+        return rxOf(getSourceDetails(this.apiServices, tileId, this.source));
     }
 
     getBacklinkURL(term: string): URL {
@@ -156,29 +159,7 @@ abstract class UjcVerbVariantsApi<T> extends UjcBasicApi<T> {
 }
 
 export class UjcPSJCApi extends UjcVerbVariantsApi<PSJCDataStructure> {
-    getSourceDescription(
-        streaming: IDataStreaming,
-        tileId: number,
-        lang: string,
-        corpname: string
-    ): Observable<SourceDetails> {
-        return rxOf({
-            tileId,
-            title: this.apiServices.importExternalMessage({
-                'cs-CZ': 'Příruční slovník jazyka českého (1935–1957)',
-                'en-US':
-                    'Příruční slovník jazyka českého (1935–1957) UNTRANSLATED',
-            }),
-            description: this.apiServices.importExternalMessage({
-                'cs-CZ':
-                    'Příruční slovník jazyka českého je výkladovým slovníkem velkého rozsahu, čítá 8 dílů v 9 svazcích a dodatky, které nakonec nikdy nevyšly. Vznikal v letech 1935–1957. Nejedná se o slovník kodifikační, ale o vědecký deskriptivní (popisný) slovník, který se zaměřoval na upevnění spisovné slovní zásoby. Slovník přinášel oproti svým předchůdcům dokonalejší lexikografický popis slovní zásoby; zachycoval polysémii hesla, obsahoval propracovanější definici významu, další podstatnou částí hesla byly doklady uváděné formou citátů (proto bývá někdy PSJČ nazýván slovníkem citátovým). Snaha o ujasnění hranic mezi spisovností a nespisovností přispěla také k tomu, že přinesl i první významný pokus o stylistické hodnocení lexikálních jednotek. Digitalizovaná podoba Příručního slovníku jazyka českého byla zpřístupněna v roce 2007.',
-                'en-US':
-                    'Příruční slovník jazyka českého je výkladovým slovníkem velkého rozsahu, čítá 8 dílů v 9 svazcích a dodatky, které nakonec nikdy nevyšly. Vznikal v letech 1935–1957. Nejedná se o slovník kodifikační, ale o vědecký deskriptivní (popisný) slovník, který se zaměřoval na upevnění spisovné slovní zásoby. Slovník přinášel oproti svým předchůdcům dokonalejší lexikografický popis slovní zásoby; zachycoval polysémii hesla, obsahoval propracovanější definici významu, další podstatnou částí hesla byly doklady uváděné formou citátů (proto bývá někdy PSJČ nazýván slovníkem citátovým). Snaha o ujasnění hranic mezi spisovností a nespisovností přispěla také k tomu, že přinesl i první významný pokus o stylistické hodnocení lexikálních jednotek. Digitalizovaná podoba Příručního slovníku jazyka českého byla zpřístupněna v roce 2007. UNTRANSLATED',
-            }),
-            author: 'Ústav pro jazyk český AV ČR',
-            href: 'https://ujc.avcr.cz/elektronicke-slovniky-a-zdroje/Prirucni_slovik_jazyka_ceskeho.html',
-        });
-    }
+    protected readonly source = Source.PSJC;
 
     getBacklinkURL(term: string): URL {
         const backlinkUrl = new URL('https://psjc.ujc.cas.cz/search.php');
@@ -192,29 +173,7 @@ export class UjcPSJCApi extends UjcVerbVariantsApi<PSJCDataStructure> {
 }
 
 export class UjcSSJCApi extends UjcVerbVariantsApi<SSJCDataStructure> {
-    getSourceDescription(
-        streaming: IDataStreaming,
-        tileId: number,
-        lang: string,
-        corpname: string
-    ): Observable<SourceDetails> {
-        return rxOf({
-            tileId,
-            title: this.apiServices.importExternalMessage({
-                'cs-CZ': 'Slovník spisovného jazyka českého (1960–1971)',
-                'en-US':
-                    'Slovník spisovného jazyka českého (1960–1971) UNTRANSLATED',
-            }),
-            description: this.apiServices.importExternalMessage({
-                'cs-CZ':
-                    'Slovník spisovného jazyka českého vycházel knižně v letech 1960–1971 a obsahuje 197 200 hesel české slovní zásoby s jejich výklady a typickými příklady užití. Ústav pro jazyk český AV ČR v roce 2011 zveřejnil jeho digitalizovanou podobu.',
-                'en-US':
-                    'Slovník spisovného jazyka českého vycházel knižně v letech 1960–1971 a obsahuje 197 200 hesel české slovní zásoby s jejich výklady a typickými příklady užití. Ústav pro jazyk český AV ČR v roce 2011 zveřejnil jeho digitalizovanou podobu. UNTRANSLATED',
-            }),
-            author: 'Ústav pro jazyk český AV ČR',
-            href: 'https://ujc.avcr.cz/elektronicke-slovniky-a-zdroje/Slovnik_spisovneho_jazyka_ceskeho.html',
-        });
-    }
+    protected readonly source = Source.SSJC;
 
     getBacklinkURL(term: string): URL {
         const backlinkUrl = new URL('https://ssjc.ujc.cas.cz/search.php');
@@ -227,29 +186,7 @@ export class UjcSSJCApi extends UjcVerbVariantsApi<SSJCDataStructure> {
 }
 
 export class UjcSSCApi extends UjcBasicApi<SSCDataStructure, UjcIdArgs> {
-    getSourceDescription(
-        streaming: IDataStreaming,
-        tileId: number,
-        lang: string,
-        corpname: string
-    ): Observable<SourceDetails> {
-        return rxOf({
-            tileId,
-            title: this.apiServices.importExternalMessage({
-                'cs-CZ': 'Slovník spisovné češtiny pro školu a veřejnost',
-                'en-US':
-                    'Slovník spisovné češtiny pro školu a veřejnost UNTRANSLATED',
-            }),
-            description: this.apiServices.importExternalMessage({
-                'cs-CZ':
-                    'Slovník spisovné češtiny pro školu a veřejnost, zkratka SSČ, je normativní výkladový slovník českého jazyka zpracovaný a průběžně aktualizovaný Ústavem pro jazyk český Akademie věd České republiky a vydávaný nakladatelstvím Academia. Slovník zahrnuje téměř 50 000 hesel současné češtiny.',
-                'en-US':
-                    'Slovník spisovné češtiny pro školu a veřejnost, zkratka SSČ, je normativní výkladový slovník českého jazyka zpracovaný a průběžně aktualizovaný Ústavem pro jazyk český Akademie věd České republiky a vydávaný nakladatelstvím Academia. Slovník zahrnuje téměř 50 000 hesel současné češtiny. UNTRANSLATED',
-            }),
-            author: 'Ústav pro jazyk český AV ČR',
-            href: null,
-        });
-    }
+    protected readonly source = Source.SSC;
 
     getBacklinkURL(term: string): URL {
         return null;
