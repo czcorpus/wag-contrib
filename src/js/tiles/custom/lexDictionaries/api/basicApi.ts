@@ -196,7 +196,11 @@ export class UjcSSCApi extends UjcBasicApi<SSCDataStructure, UjcIdArgs> {
         const variant = getCurrentVariant(queryMatch);
         if (variant) {
             return {
-                id: List.map((v) => v.id, variant.sources[Source.SSC] || []),
+                id: pipe(
+                    variant.sources[Source.SSC] || [],
+                    List.map((v) => v.id),
+                    List.unique((v) => v)
+                ),
             };
         } else {
             return { id: [] };
