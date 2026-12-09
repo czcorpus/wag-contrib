@@ -184,20 +184,51 @@ export function init(
         return (
             <S.CQLTrace>
                 <h3>{ut.translate('lex_common__trace_lex_rules')}</h3>
-                <div className="steps">
-                    <div>
-                        <span className="rule">
-                            {ut.translate('lex_common__trace_base')}
-                        </span>{' '}
-                        <code>{formatQuery(trace.query)}</code>
-                    </div>
-                    {List.empty(lexSteps) ? (
-                        <div className="none">
-                            {ut.translate('lex_common__trace_no_changes')}
-                        </div>
-                    ) : (
-                        <Changes steps={lexSteps} />
-                    )}
+                <div className="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>
+                                    {ut.translate('lex_common__trace_rule')}
+                                </th>
+                                <th>
+                                    {ut.translate('lex_common__trace_changes')}
+                                </th>
+                                <th>
+                                    {ut.translate('lex_common__trace_query')}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th>
+                                    {ut.translate('lex_common__trace_base')}
+                                </th>
+                                <td />
+                                <td>
+                                    <code>{formatQuery(trace.query)}</code>
+                                </td>
+                            </tr>
+                            {List.map(
+                                (step, i) => (
+                                    <tr key={step.rule}>
+                                        <th>{step.rule}</th>
+                                        <td>
+                                            <code>
+                                                {lexSteps[i].changes.join(', ')}
+                                            </code>
+                                        </td>
+                                        <td>
+                                            <code>
+                                                {formatQuery(step.query)}
+                                            </code>
+                                        </td>
+                                    </tr>
+                                ),
+                                lexRules
+                            )}
+                        </tbody>
+                    </table>
                 </div>
 
                 <h3>{ut.translate('lex_common__trace_corpora')}</h3>
