@@ -39,6 +39,8 @@ import {
 } from '../lexCommon/api.js';
 import { IJPData } from '../lexCommon/types/ijp.js';
 import { scan } from 'rxjs';
+import { Actions as LexCommonActions } from '../lexCommon/actions.js';
+import { TermFrequency } from '../../../api/vendor/mquery/termFrequency.js';
 
 interface SourceData {
     [Source.ASSC]: LexResponse<VariantData[] | string> | null;
@@ -52,6 +54,7 @@ export interface LexOverviewModelState {
     variants: Array<LexItem>;
     selectedVariantIdx: number;
     sourceData: SourceData;
+    termFrequency: TermFrequency | null;
     error: string;
     backlink: Backlink;
     playingAudio: boolean;
@@ -108,6 +111,7 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
                     state.availQueryMatches
                 );
                 state.sourceData = Dict.map(() => null, state.sourceData);
+                state.termFrequency = null;
                 state.error = undefined;
                 state.backlink = undefined;
                 state.isBusy = true;
@@ -131,6 +135,20 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
                     isIjpError(action.payload.resp)
                 ) {
                     state.sourceData.ijp = action.payload.resp;
+                }
+            }
+        );
+
+        this.addActionSubtypeHandler(
+            LexCommonActions.TermFrequencyLoaded,
+            (action) => action.payload.tileId === this.readDataFromTile,
+            (state, action) => {
+                // ignore late responses of previously selected variants
+                if (
+                    action.payload.queryMatchId ===
+                    state.availQueryMatches[state.selectedVariantIdx]?.localId
+                ) {
+                    state.termFrequency = action.payload.data;
                 }
             }
         );

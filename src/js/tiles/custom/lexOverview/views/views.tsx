@@ -489,12 +489,13 @@ export function init(
         // they carry the sublemma's dictionary sources (for the meaning tile), but
         // the dictionary overview data do not correspond to them
         const isCorpusVariant = selectedVariant.variantSource === Source.Corpus;
-        const corpusRows =
+        const corpusFreq =
             selectedQueryMatch?.abs > 0
-                ? corpusViews.rows(
-                      state.referenceCorpus,
-                      selectedQueryMatch.ipm
-                  )
+                ? selectedQueryMatch
+                : state.termFrequency;
+        const corpusRows =
+            corpusFreq?.abs > 0
+                ? corpusViews.rows(state.referenceCorpus, corpusFreq.ipm)
                 : [];
 
         const groups = isCorpusVariant

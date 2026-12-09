@@ -18,6 +18,7 @@
 
 import { Action } from 'kombo';
 import { Actions as GlobalActions } from '../../../models/actions.js';
+import { TermFrequency } from '../../../api/vendor/mquery/termFrequency.js';
 
 export class Actions {
     static TileDataLoaded: Action<typeof GlobalActions.TileDataLoaded.payload> =
@@ -35,5 +36,17 @@ export class Actions {
         words: Array<string>;
     }> = {
         name: 'LEX_COMMON_SET_EASTER_EGG_WORDS',
+    };
+
+    /**
+     * Corpus frequency of a query match missing in the corpus
+     * dictionary (e.g. a multi-word one), obtained via its CQL.
+     */
+    static TermFrequencyLoaded: Action<{
+        tileId: number;
+        queryMatchId: string;
+        data: TermFrequency;
+    }> = {
+        name: 'LEX_COMMON_TERM_FREQUENCY_LOADED',
     };
 }

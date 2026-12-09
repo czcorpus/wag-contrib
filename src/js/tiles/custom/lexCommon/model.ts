@@ -18,10 +18,14 @@
 
 import { IActionQueue, SEDispatcher } from 'kombo';
 import { IAppServices } from '../../../appServices.js';
-import { LemmatizationLevel, QueryMatch } from '../../../query/index.js';
+import {
+    LemmatizationLevel,
+    QueryMatch,
+    testHasPreparedCQL,
+} from '../../../query/index.js';
 import { Actions as GlobalActions } from '../../../models/actions.js';
 import { Actions } from './actions.js';
-import { getCurrentVariant } from './types/dictionary.js';
+import { getCurrentVariant, isLexQueryMatch } from './types/dictionary.js';
 import { getTracedExtraData } from './debug/trace.js';
 import { getIdWithParent, isValidIjpId, LexApi, LexArgs } from './api.js';
 import { LexSourceApi } from './sourceApi.js';
@@ -29,6 +33,7 @@ import { List, pipe } from 'cnc-tskit';
 import { IDataStreaming } from '../../../page/streaming.js';
 import { TileStatelessModel } from '../../../models/tiles/base.js';
 import { isValidSource, Source } from './types/enums.js';
+import { TermFrequencyApi } from '../../../api/vendor/mquery/termFrequency.js';
 import {
     catchError,
     EMPTY,
@@ -77,6 +82,7 @@ export interface LexCommonModelArgs {
     multiWordSupport: boolean;
     dependentTiles: Array<number>;
     lexApi: LexApi;
+    termFrequencyApi: TermFrequencyApi | null;
     sourceApi: LexSourceApi;
     easterEggWordsURL?: string;
     easterEggRefreshSecs?: number;
@@ -84,6 +90,8 @@ export interface LexCommonModelArgs {
 
 export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
     private readonly lexApi: LexApi;
+
+    private readonly termFrequencyApi: TermFrequencyApi | null;
 
     private readonly sourceApi: LexSourceApi;
 
@@ -100,6 +108,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
         tileId,
         appServices,
         lexApi,
+        termFrequencyApi,
         sourceApi,
         dependentTiles,
         lemLevelSupport,
@@ -117,6 +126,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
             multiWordSupport,
         });
         this.lexApi = lexApi;
+        this.termFrequencyApi = termFrequencyApi;
         this.sourceApi = sourceApi;
         this.easterEggWordsURL = easterEggWordsURL;
         this.easterEggRefreshSecs = easterEggRefreshSecs || 0;
@@ -139,6 +149,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                     },
                 });
                 this.loadData(state, ds, dispatch);
+                this.loadTermFrequency(state, ds, dispatch);
                 if (state.easterEgg) {
                     this.startLoadingEasterEggWords(dispatch);
                 } else {
@@ -306,6 +317,47 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                 console.error('lex api error:', err);
             },
         });
+    }
+
+    /**
+     * Query matches missing in the corpus dictionary (e.g. multi-word ones)
+     * have no frequency, so we ask for the frequency of their CQL query.
+     */
+    private loadTermFrequency(
+        state: LexCommonModelState,
+        streaming: IDataStreaming,
+        dispatch: SEDispatcher
+    ) {
+        const match = state.currQueryMatch;
+        if (
+            !this.termFrequencyApi ||
+            !isLexQueryMatch(match) ||
+            match.abs > 0 ||
+            !testHasPreparedCQL(match, match.extraData.corpusId)
+        ) {
+            return;
+        }
+        const corpname = match.extraData.corpusId;
+        this.termFrequencyApi
+            .call(streaming, this.tileId, 1, {
+                corpname,
+                q: match.extraData.cql[corpname],
+            })
+            .subscribe({
+                next: (data) => {
+                    dispatch<typeof Actions.TermFrequencyLoaded>({
+                        name: Actions.TermFrequencyLoaded.name,
+                        payload: {
+                            tileId: this.tileId,
+                            queryMatchId: match.localId,
+                            data,
+                        },
+                    });
+                },
+                error: (err) => {
+                    console.error('term frequency error:', err);
+                },
+            });
     }
 
     private startLoadingEasterEggWords(dispatch: SEDispatcher): void {
