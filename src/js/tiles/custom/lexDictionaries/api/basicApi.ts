@@ -139,7 +139,8 @@ abstract class UjcBasicApi<T, A extends {} = UjcQueryArgs>
 /**
  * Older dictionaries (SSJC, PSJC) list verbs also in their archaic
  * infinitive form ending with "-ti" (e.g. "dělati" next to "dělat").
- * For a verb ending with "-t", both variants are sent as multiple
+ * For a verb ending with "-t" (optionally followed by a reflexive
+ * "se"/"si"), both variants are sent as multiple
  * "q" values and the backend merges the results.
  */
 abstract class UjcVerbVariantsApi<T> extends UjcBasicApi<T> {
@@ -151,8 +152,12 @@ abstract class UjcVerbVariantsApi<T> extends UjcBasicApi<T> {
         const isVerb = variant
             ? variant.key.pos === PoS.VERB
             : queryMatch.pos?.[0]?.value === PoS.VERB;
-        if (isVerb && lemma && lemma.endsWith('t')) {
-            return { q: [lemma, lemma + 'i'] };
+        if (isVerb && lemma) {
+            // e.g. "dělat" -> "dělati", "hýbat se" -> "hýbati se"
+            const srch = /^(.*t)(\s+s[ei])?$/.exec(lemma);
+            if (srch) {
+                return { q: [lemma, `${srch[1]}i${srch[2] || ''}`] };
+            }
         }
         return { q: lemma };
     }
