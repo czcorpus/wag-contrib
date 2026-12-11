@@ -63,6 +63,10 @@ export const Stretcher = styled.div<{ theme: Theme }>`
 // ---------------- <Tabs /> --------------------------------------
 
 export const Tabs = styled.div<{ theme: Theme }>`
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+
     .separator {
         margin: 0 5px;
         font-size: 1.5em;

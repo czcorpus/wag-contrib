@@ -113,6 +113,7 @@ export class LexOverviewTile implements ITileProvider {
                     [Source.ASSC]: null,
                     [Source.IJP]: null,
                 },
+                termFrequency: null,
                 error: undefined,
                 backlink: undefined,
                 playingAudio: false,

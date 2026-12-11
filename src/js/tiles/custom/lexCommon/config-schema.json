@@ -7,6 +7,10 @@
         "backlinkConf": {
             "$ref": "#/definitions/Partial<Record<Source,{url:string;}>>"
         },
+        "termFrequencyApiURL": {
+            "description": "MQuery API URL used to get frequencies of variants\nmissing in the corpus dictionary (e.g. multi-word ones)",
+            "type": "string"
+        },
         "easterEggWords": {
             "description": "Words floating on the sea of the \"slovoskop\" easter egg\n(built-in defaults are used if missing).",
             "type": "array",

@@ -57,12 +57,6 @@ export const CQLTrace = styled.div<{ theme: Theme }>`
         color: ${(props) => props.theme.colorLightText};
     }
 
-    .steps {
-        display: flex;
-        flex-direction: column;
-        gap: 0.2em;
-    }
-
     .table-wrap {
         overflow-x: auto;
     }

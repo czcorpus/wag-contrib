@@ -37,14 +37,22 @@ import {
 } from '../../../page/tile.js';
 import { LexCommonModel } from './model.js';
 import { LexApi } from './api.js';
+import { LexSourceApi } from './sourceApi.js';
 import { Source } from './types/enums.js';
 import { isEasterEggQuery } from './model.js';
 import { init as viewInit } from './view.js';
 import { DEFAULT_WORDS } from './game/config.js';
+import { TermFrequencyApi } from '../../../api/vendor/mquery/termFrequency.js';
 
 export interface LexCommonTileConf extends TileConf {
     apiURL: string;
     backlinkConf: Partial<Record<Source, { url: string }>>;
+
+    /**
+     * MQuery API URL used to get frequencies of variants
+     * missing in the corpus dictionary (e.g. multi-word ones)
+     */
+    termFrequencyApiURL?: string;
 
     /**
      * Words floating on the sea of the "slovoskop" easter egg
@@ -104,12 +112,7 @@ export class LexCommonTile implements ITileProvider {
         this.widthFract = widthFract;
         this.dependentTiles = dependentTiles;
         this.configuredLemLevels = conf.lemmatizationLevels || [];
-        this.lexApi = new LexApi(
-            conf.apiURL,
-            conf.srcInfoURL,
-            appServices,
-            conf.backlinkConf
-        );
+        this.lexApi = new LexApi(conf.apiURL, appServices);
 
         const initQueryMatch = List.map(findCurrQueryMatch, queryMatches)[0];
         this.model = new LexCommonModel({
@@ -120,6 +123,14 @@ export class LexCommonTile implements ITileProvider {
             lemLevelSupport: this.configuredLemLevels,
             multiWordSupport: this.supportsMultiWordQueries(),
             lexApi: this.lexApi,
+            termFrequencyApi: conf.termFrequencyApiURL
+                ? new TermFrequencyApi(conf.termFrequencyApiURL)
+                : null,
+            sourceApi: new LexSourceApi(
+                conf.srcInfoURL,
+                appServices,
+                conf.backlinkConf
+            ),
             easterEggWordsURL: conf.easterEggWordsURL,
             easterEggRefreshSecs: conf.easterEggRefreshSecs,
             initState: {

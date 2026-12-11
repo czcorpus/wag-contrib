@@ -396,7 +396,9 @@ export function init(
                 more:
                     variantData.key === 'banka'
                         ? {
-                              label: ut.translate('lex_common__source_ces'),
+                              label:
+                                  '-> ' +
+                                  ut.translate('lex_common__section_history'),
                               onclick: scrollToEtymology,
                           }
                         : undefined,
@@ -483,44 +485,63 @@ export function init(
             });
         };
 
-        const groups = [
-            ...buildSubtiles([
-                posRow(selectedVariant, state.referenceCorpus),
-                pronunciationRow(
-                    props.tileId,
-                    selectedVariant.variantSource,
-                    pronunciation,
-                    audioLink,
-                    state.playingAudio
-                ),
-            ]),
-            ...buildSubtiles([
-                ...(isIjpData(state.sourceData.ijp) && !ijpRefId
-                    ? ijpViews.rows(state.sourceData.ijp.data)
-                    : []),
-                ijpRefId
-                    ? ijpViews.referenceRow(
-                          ijpRefId,
-                          state.variants,
-                          handleVariantChange,
-                          asscHasForms
-                      )
-                    : null,
-                !state.isBusy && !ijpHasForms && asscHasForms
-                    ? asscViews.formsRow(asscVariantData)
-                    : null,
-                ...(selectedQueryMatch?.abs > 0
-                    ? corpusViews.rows(
-                          state.referenceCorpus,
-                          selectedQueryMatch.ipm
-                      )
-                    : []),
-                originRow(asscVariantData),
-            ]),
-        ];
+        // corpus variants are derived from a dictionary sublemma via its parent lemma,
+        // they carry the sublemma's dictionary sources (for the meaning tile), but
+        // the dictionary overview data do not correspond to them
+        const isCorpusVariant = selectedVariant.variantSource === Source.Corpus;
+        const corpusFreq =
+            selectedQueryMatch?.abs > 0
+                ? selectedQueryMatch
+                : state.termFrequency;
+        const corpusRows =
+            corpusFreq?.abs > 0
+                ? corpusViews.rows(state.referenceCorpus, corpusFreq.ipm)
+                : [];
+
+        const groups = isCorpusVariant
+            ? [
+                  ...buildSubtiles([
+                      selectedVariant.posSource === Source.Corpus
+                          ? posRow(selectedVariant, state.referenceCorpus)
+                          : null,
+                  ]),
+                  ...buildSubtiles(corpusRows),
+              ]
+            : [
+                  ...buildSubtiles([
+                      posRow(selectedVariant, state.referenceCorpus),
+                      pronunciationRow(
+                          props.tileId,
+                          selectedVariant.variantSource,
+                          pronunciation,
+                          audioLink,
+                          state.playingAudio
+                      ),
+                  ]),
+                  ...buildSubtiles([
+                      ...(isIjpData(state.sourceData.ijp) && !ijpRefId
+                          ? ijpViews.rows(state.sourceData.ijp.data)
+                          : []),
+                      ijpRefId
+                          ? ijpViews.referenceRow(
+                                ijpRefId,
+                                state.variants,
+                                handleVariantChange,
+                                asscHasForms
+                            )
+                          : null,
+                      !state.isBusy && !ijpHasForms && asscHasForms
+                          ? asscViews.formsRow(asscVariantData)
+                          : null,
+                      ...corpusRows,
+                      originRow(asscVariantData),
+                  ]),
+              ];
 
         const errors = pipe(
-            [state.sourceData.assc, state.sourceData.ijp],
+            isCorpusVariant
+                ? []
+                : [state.sourceData.assc, state.sourceData.ijp],
             List.filter((v) => isAsscError(v) || isIjpError(v)),
             List.map((v, i) => (
                 <lexComponents.MessageSubtile
