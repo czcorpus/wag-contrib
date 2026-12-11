@@ -228,7 +228,9 @@ export const ASSCStyle = styled.div<{ theme: Theme }>`
     }
 
     .heslo,
+    .hesloProp,
     .heslo a,
+    .hesloProp a,
     .souslovi a,
     .synonymum a,
     .viceslovne a,
