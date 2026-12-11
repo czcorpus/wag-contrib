@@ -230,6 +230,7 @@ export const ASSCStyle = styled.div<{ theme: Theme }>`
     .heslo,
     .hesloProp,
     .heslo a,
+    .heslo .mainVar,
     .hesloProp a,
     .souslovi a,
     .synonymum a,
