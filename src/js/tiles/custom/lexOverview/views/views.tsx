@@ -35,6 +35,7 @@ import { initLexComponents } from '../../lexCommon/components.js';
 import { LexItem, LexKey, LexID } from '../../lexCommon/types/dictionary.js';
 import {
     buildSubtiles,
+    SubtileFooter,
     SubtileRowSpec,
 } from '../../lexCommon/subtileBuilder.js';
 import { Plurality, Source, Uninflected } from '../../lexCommon/types/enums.js';
@@ -345,6 +346,25 @@ export function init(
         };
     };
 
+    // deferred variants are either corpus-only or archaic (from an older dictionary),
+    // the note shares footer with the PoS row, so both are in the same subtile
+    const deferredNoteRow = (
+        variant: LexItem,
+        footer: SubtileFooter
+    ): SubtileRowSpec | null =>
+        variant.isDeferred
+            ? {
+                  key: 'deferredNote',
+                  footer,
+                  label: ut.translate('lex_overview__note'),
+                  value: ut.translate(
+                      variant.variantSource === Source.Corpus
+                          ? 'lex_overview__deferred_corpus_variant'
+                          : 'lex_overview__deferred_archaic_variant'
+                  ),
+              }
+            : null;
+
     const pronunciationRow = (
         tileId: number,
         source: Source,
@@ -495,18 +515,27 @@ export function init(
                 ? corpusViews.rows(state.referenceCorpus, corpusFreq.ipm)
                 : [];
 
+        const variantPosRow =
+            !isCorpusVariant || selectedVariant.posSource === Source.Corpus
+                ? posRow(selectedVariant, state.referenceCorpus)
+                : null;
+        const noteRow = deferredNoteRow(
+            selectedVariant,
+            variantPosRow?.footer ?? {
+                source: selectedVariant.variantSource,
+                corpname: isCorpusVariant ? state.referenceCorpus : undefined,
+            }
+        );
+
         const groups = isCorpusVariant
             ? [
-                  ...buildSubtiles([
-                      selectedVariant.posSource === Source.Corpus
-                          ? posRow(selectedVariant, state.referenceCorpus)
-                          : null,
-                  ]),
+                  ...buildSubtiles([noteRow, variantPosRow]),
                   ...buildSubtiles(corpusRows),
               ]
             : [
                   ...buildSubtiles([
-                      posRow(selectedVariant, state.referenceCorpus),
+                      noteRow,
+                      variantPosRow,
                       pronunciationRow(
                           props.tileId,
                           selectedVariant.variantSource,
