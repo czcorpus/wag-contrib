@@ -154,10 +154,7 @@ export function init(
         if (
             (List.size(groups) < 2 ||
                 List.every(([_, group]) => List.size(group) < 2, groups)) &&
-            List.every(
-                ([_, group]) => group[0][1].variantSource !== Source.Corpus,
-                groups
-            )
+            List.every(([_, group]) => !group[0][1].isDeferred, groups)
         ) {
             groups = [
                 [
@@ -262,9 +259,8 @@ export function init(
                                   key={groupId}
                                   className={
                                       'variant-grid' +
-                                      (group[0][1].variantSource ===
-                                      Source.Corpus
-                                          ? ' cnc-variants'
+                                      (group[0][1].isDeferred
+                                          ? ' deferred-variants'
                                           : '')
                                   }
                               >
@@ -423,6 +419,7 @@ export function init(
                   },
                   posSource: Source.Corpus,
                   variantSource: Source.Corpus,
+                  isDeferred: true,
               } as LexItem);
 
         const ijpHasForms = isIjpData(state.sourceData.ijp)
