@@ -593,6 +593,7 @@ export function init(
                     tileId={props.tileId}
                     isBusy={state.isBusy}
                     hasData={hasValidData || hasErrors}
+                    noDataMessage={ut.translate('lex_common__not_found_dicts')}
                     setMaxHeight={true}
                 >
                     {props.tileHeader}
