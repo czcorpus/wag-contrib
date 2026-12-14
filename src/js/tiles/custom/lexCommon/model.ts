@@ -224,7 +224,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                                                 sourceItem.homonym
                                             );
                                             return {
-                                                label: `${variant.key.lemma}${greek ? ' ' + greek : ''}`,
+                                                label: `${sourceItem.key.lemma}${greek ? ' ' + greek : ''}`,
                                                 url: this.sourceApi
                                                     .getBacklinkURL(
                                                         sourceId as Source,
