@@ -62,6 +62,11 @@ export function init(
         );
     };
 
+    // two decimal places by default, small values are shown
+    // with (at least) two significant digits
+    const ipmFractionDigits = (ipm: number): number =>
+        ipm > 0 && ipm < 1 ? Math.max(2, 1 - Math.floor(Math.log10(ipm))) : 2;
+
     // -------------------- rows -----------------------------------------------
 
     const rows = (corpname: string, ipm: number): Array<SubtileRowSpec> => {
@@ -81,7 +86,7 @@ export function init(
                 key: 'corpus-ipm',
                 footer,
                 label: ut.translate('wordfreq__ipm'),
-                value: ut.formatNumber(ipm, 2),
+                value: ut.formatNumber(ipm, ipmFractionDigits(ipm)),
             },
         ];
     };
