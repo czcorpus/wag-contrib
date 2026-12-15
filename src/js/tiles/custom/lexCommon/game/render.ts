@@ -28,7 +28,12 @@ import {
     wordPose,
     wordVisibility,
 } from './simulation.js';
-import { emergeDepth, periscopeFacing } from './periscope.js';
+import {
+    PERISCOPE_ANCHOR_Y,
+    PERISCOPE_LENS_CENTER,
+    emergeDepth,
+    periscopeFacing,
+} from './periscope.js';
 import {
     CSS_SKY_MARGIN,
     PALETTE_DARK,
@@ -36,6 +41,8 @@ import {
     PERISCOPE_DIP_DEPTH,
     PERISCOPE_IDLE_RAISE,
     PERISCOPE_SCALE,
+    REACH_DOWN,
+    REACH_UP,
     PERISCOPE_SINK_DEPTH,
     PERISCOPE_TUBE_END,
     Palette,
@@ -387,12 +394,6 @@ const PERISCOPE_LENS: Prism = {
 /** glass on the front face of the lens (u = 59) */
 const LENS_GLASS = { y0: 9, y1: 39, halfDepth: 15 };
 
-/** logo y placed on the water surface */
-const PERISCOPE_ANCHOR_Y = 112;
-
-/** center of the lens in (u, y) */
-const PERISCOPE_LENS_CENTER: Vec2 = [46, 24];
-
 /**
  * Max. horizontal distance (logo units) of any periscope point from its
  * axis, in any rotation: the lens corner at u = 59, z = ±24.
@@ -700,12 +701,18 @@ function periscopeY(state: GameState): number {
     const floatY = p.floatY ?? surfaceY(state, p.x);
     // smoothstep - the dip starts and ends gently
     const dip = p.dip * p.dip * (3 - 2 * p.dip);
-    return (
-        floatY +
-        emergeDepth(p.lift) * PERISCOPE_SINK_DEPTH -
-        (1 - dip) * PERISCOPE_IDLE_RAISE +
-        dip * PERISCOPE_DIP_DEPTH
+    // following the pointer and watching a word may overlap for
+    // a moment - together they must not go beyond the limits of either
+    const offset = Math.max(
+        -PERISCOPE_IDLE_RAISE - REACH_UP,
+        Math.min(
+            Math.max(PERISCOPE_DIP_DEPTH, REACH_DOWN - PERISCOPE_IDLE_RAISE),
+            dip * PERISCOPE_DIP_DEPTH -
+                (1 - dip) * PERISCOPE_IDLE_RAISE -
+                p.reach
+        )
     );
+    return floatY + emergeDepth(p.lift) * PERISCOPE_SINK_DEPTH + offset;
 }
 
 interface PeriscopeBody {

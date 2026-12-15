@@ -29,6 +29,12 @@ import {
     LIFT_OVERSHOOT,
     LIFT_SPEED,
     MAX_SPEED,
+    PERISCOPE_IDLE_RAISE,
+    PERISCOPE_SCALE,
+    REACH_DOWN,
+    REACH_TAU,
+    REACH_TOP_MARGIN,
+    REACH_UP,
     SIGHT_RANGE,
     SPOT_MIN_AGE,
     SPRING_STIFFNESS,
@@ -39,6 +45,12 @@ import {
     WANDER_TIME,
     WATCH_DISTANCE,
 } from './config.js';
+
+/** logo y placed on the water surface */
+export const PERISCOPE_ANCHOR_Y = 112;
+
+/** center of the lens in logo units (u, y) */
+export const PERISCOPE_LENS_CENTER: [number, number] = [46, 24];
 
 /**
  * Periscope simulation (pure numbers, same as simulation.ts).
@@ -67,6 +79,11 @@ export interface Periscope {
      * (smoothed in time, so the periscope sinks and rises slowly)
      */
     dip: number;
+    /**
+     * How much (px) the periscope is raised (positive) or lowered
+     * (negative) to get closer to the pointer (smoothed in time)
+     */
+    reach: number;
     /**
      * y of the water level the periscope floats on - smoothed in space
      * and time, so it does not copy every ripple (null = not set yet)
@@ -142,6 +159,7 @@ export function createPeriscope(x: number): Periscope {
         turnDirection: 1,
         lift: 0,
         dip: 0,
+        reach: 0,
         floatY: null,
         spotted: null,
         wanderTarget: null,
@@ -205,23 +223,23 @@ function chooseTarget(state: GameState, p: Periscope, dt: number): Target {
 /**
  * Which word the periscope looks at:
  * 1) the one under the pointer always wins,
- * 2) on the way somewhere - none, it looks ahead,
- * 3) when it came to visit a word on its own - that word,
- * 4) otherwise the nearest one in sight.
+ * 2) the user plays with the periscope (pointer over the canvas, but
+ *    not on a word) - none, it only follows the pointer,
+ * 3) on the way somewhere - none, it looks ahead,
+ * 4) when it came to visit a word on its own - that word,
+ * 5) otherwise the nearest one in sight.
  */
 function findSpotted(state: GameState, p: Periscope): FloatingWord | null {
     const hovered = findWord(state, state.hovered);
     if (hovered) {
         return hovered;
     }
-    if (p.traveling) {
+    if (state.pointer || p.traveling) {
         return null;
     }
-    if (!state.pointer) {
-        const visited = findWord(state, p.wanderTarget);
-        if (visited) {
-            return visited;
-        }
+    const visited = findWord(state, p.wanderTarget);
+    if (visited) {
+        return visited;
     }
     let best: FloatingWord | null = null;
     let bestDist = SIGHT_RANGE;
@@ -249,6 +267,25 @@ export function emergeDepth(lift: number): number {
         Math.cos(2 * Math.PI * LIFT_BOUNCE_COUNT * lift) *
         (1 - lift);
     return swing < 0 ? swing * LIFT_OVERSHOOT : swing;
+}
+
+/**
+ * Where the periscope wants to be vertically (see Periscope.reach):
+ * it raises its lens towards the pointer above it or lowers it towards
+ * the pointer below, within REACH_UP and REACH_DOWN of its normal height.
+ */
+function pointerReach(state: GameState, p: Periscope): number {
+    if (!state.pointer || p.floatY === null) {
+        return 0;
+    }
+    // lens position at the normal (not watching) height
+    const lensY =
+        p.floatY -
+        PERISCOPE_IDLE_RAISE +
+        (PERISCOPE_LENS_CENTER[1] - PERISCOPE_ANCHOR_Y) * PERISCOPE_SCALE;
+    // the head must stay in the canvas
+    const maxUp = Math.max(0, Math.min(REACH_UP, lensY - REACH_TOP_MARGIN));
+    return Math.max(-REACH_DOWN, Math.min(maxUp, lensY - state.pointer.y));
 }
 
 export function stepPeriscope(
@@ -294,6 +331,10 @@ export function stepPeriscope(
         spotted && !p.traveling ? 1 : 0
     );
     p.dip += (dipTarget - p.dip) * (1 - Math.exp(-dt / DIP_TAU));
+
+    // without a word to watch, it stretches towards the pointer
+    const reachTarget = emerging || target.word ? 0 : pointerReach(state, p);
+    p.reach += (reachTarget - p.reach) * (1 - Math.exp(-dt / REACH_TAU));
 
     // look at the spotted word, otherwise in the direction of travel
     let desired = p.targetHeading;
