@@ -72,6 +72,11 @@ export interface Alternative {
 }
 
 export interface IJPData {
+    /**
+     * the entry is referred by an invalid IJP ID of the variant
+     * (the variant itself has no IJP entry)
+     */
+    isReference?: boolean;
     scripts: Array<string>;
     cssLinks: Array<string>;
     heading: string;

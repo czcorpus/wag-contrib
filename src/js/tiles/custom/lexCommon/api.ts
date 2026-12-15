@@ -53,11 +53,12 @@ const lexSourceIds: {
     [S in LexSource]: (items: Array<LexID>) => Array<string>;
 } = {
     [Source.ASSC]: (items) => List.map((v) => v.id, items),
+    // invalid IJP IDs are requested too, lex API returns the referred entry
     [Source.IJP]: (items) =>
         pipe(
             items,
             List.map((v) => v.id),
-            List.filter((id) => isValidIjpId(id))
+            List.filter((id) => !!id)
         ),
     // SSC item may be requested together with its parent
     [Source.SSC]: (items) => List.map((v) => getIdWithParent(v), items),

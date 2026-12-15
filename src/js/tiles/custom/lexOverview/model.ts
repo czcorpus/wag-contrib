@@ -220,7 +220,9 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
                     if (
                         isLexError(resp) ||
                         isAsscData(resp) ||
-                        isLexData(resp, Source.IJP)
+                        // referred IJP entries (of invalid IDs) are not displayed,
+                        // the overview refers to their variants instead
+                        (isLexData(resp, Source.IJP) && !resp.data.isReference)
                     ) {
                         dispatch<typeof Actions.TilePartialDataLoaded>({
                             name: Actions.TilePartialDataLoaded.name,

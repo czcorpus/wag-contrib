@@ -30,6 +30,7 @@ import { SSCData } from '../lexCommon/types/ssc.js';
 import { SSJCData } from '../lexCommon/types/ssjc.js';
 import { initLexComponents } from '../lexCommon/components.js';
 import { getErrorMessage, LexResponse } from '../lexCommon/api.js';
+import { getCurrentVariant } from '../lexCommon/types/dictionary.js';
 import { SystemMessageType } from '../../../types.js';
 import { useIsomorphicLayoutEffect } from '../../../page/hooks.js';
 
@@ -225,6 +226,12 @@ export function init(
 
     const IJPLexSubtile: React.FC<SubtileProps> = (props) => {
         const state = useModel(model);
+        // entries referred by invalid IJP IDs are displayed under the variant
+        // (which has no IJP entry itself), like parent entries of other sources
+        const variantLemma = getCurrentVariant(state.currQueryMatch)?.key.lemma;
+        const startsReference = (i: number) =>
+            !!state.data.ijp[i].data.isReference &&
+            (i === 0 || !state.data.ijp[i - 1].data.isReference);
 
         return (
             <lexComponents.Subtile
@@ -239,14 +246,41 @@ export function init(
                     {List.map(
                         (item, i) => (
                             <React.Fragment key={`ijp-${i}`}>
-                                {i > 0 ? (
+                                {i > 0 &&
+                                (!item.data.isReference ||
+                                    startsReference(i)) ? (
                                     <hr
                                         key={`ijp-divider-${i}`}
                                         className="itemDivider"
                                     />
                                 ) : null}
+                                {startsReference(i) ? (
+                                    <S.MeaningItem key={`ijp-ref-head-${i}`}>
+                                        <S.MeaningHead>
+                                            <S.ASSCStyle className="header-line">
+                                                <span className="lineNoSpace">
+                                                    <span className="heslo">
+                                                        <span className="mainVar">
+                                                            {variantLemma}
+                                                        </span>
+                                                    </span>
+                                                </span>
+                                            </S.ASSCStyle>
+                                        </S.MeaningHead>
+                                    </S.MeaningItem>
+                                ) : null}
+                                {item.data.isReference ? (
+                                    <span className="ke-slovu">jako slovo</span>
+                                ) : null}
                                 {
-                                    <S.MeaningItem key={`ijp-item-${i}`}>
+                                    <S.MeaningItem
+                                        key={`ijp-item-${i}`}
+                                        className={
+                                            item.data.isReference
+                                                ? 'parent'
+                                                : ''
+                                        }
+                                    >
                                         <S.MeaningHead>
                                             <S.ASSCStyle
                                                 className={'header-line'}
