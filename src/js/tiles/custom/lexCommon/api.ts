@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-import { Dict, HTTP, List, pipe } from 'cnc-tskit';
+import { Dict, HTTP, List, pipe, tuple } from 'cnc-tskit';
 import { EMPTY, Observable } from 'rxjs';
 import { IApiServices } from '../../../appServices.js';
 import { ajax$ } from '../../../page/ajax.js';
@@ -27,17 +27,70 @@ import { IJPData as IJPData } from './types/ijp.js';
 import { Source, Type } from './types/enums.js';
 import { SSCData } from './types/ssc.js';
 import { SSJCData } from './types/ssjc.js';
-import { LexID } from './types/dictionary.js';
+import { LexID, LexItem } from './types/dictionary.js';
 
-export interface LexArgs {
-    asscIds: string[];
-    ijpIds: string[];
-    sscIds: string[];
-    ssjcIds: string[];
+/**
+ * Data of the lex API responses by source. This is the registry of sources
+ * provided by the lex API, a new source is added here and to `lexSourceIds`,
+ * tiles then decide whether they display its data.
+ */
+export interface LexSourceData {
+    [Source.ASSC]: ASSCData | ASSCHtmlData;
+    [Source.IJP]: IJPData;
+    [Source.SSC]: SSCData;
+    [Source.SSJC]: SSJCData;
 }
 
+export type LexSource = keyof LexSourceData;
+
+const uniqueIds = (ids: Array<string>): Array<string> =>
+    List.reduce((acc, curr) => List.addUnique(curr, acc), [], ids);
+
+/**
+ * IDs of source items requested from the lex API (`<source>_id` arguments)
+ */
+const lexSourceIds: {
+    [S in LexSource]: (items: Array<LexID>) => Array<string>;
+} = {
+    [Source.ASSC]: (items) => List.map((v) => v.id, items),
+    [Source.IJP]: (items) =>
+        pipe(
+            items,
+            List.map((v) => v.id),
+            List.filter((id) => isValidIjpId(id))
+        ),
+    // SSC item may be requested together with its parent
+    [Source.SSC]: (items) => List.map((v) => getIdWithParent(v), items),
+    [Source.SSJC]: (items) => List.map((v) => v.id, items),
+};
+
+export const LEX_SOURCES = Dict.keys(lexSourceIds) as Array<LexSource>;
+
+export type LexArgs = { [S in LexSource]?: Array<string> };
+
 export function isEmptyArgs(args: LexArgs): boolean {
-    return Dict.every((v) => List.empty(v), args);
+    return List.every((source) => List.empty(args[source] || []), LEX_SOURCES);
+}
+
+/**
+ * lexArgsFromVariant creates lex API arguments for all the sources
+ * of the variant provided by the lex API
+ */
+export function lexArgsFromVariant(variant: LexItem | null): LexArgs {
+    if (!variant) {
+        return {};
+    }
+    return pipe(
+        LEX_SOURCES,
+        List.filter((source) => !List.empty(variant.sources[source] || [])),
+        List.map((source) =>
+            tuple(
+                source,
+                uniqueIds(lexSourceIds[source](variant.sources[source]))
+            )
+        ),
+        Dict.fromEntries()
+    );
 }
 
 export interface LexResponse<
@@ -57,10 +110,49 @@ export interface LexResponse<
     statusCode: number;
 }
 
+/**
+ * isLexDone tests the response marking the end of responses of its source
+ */
+export function isLexDone(v: LexResponse): v is LexResponse<'done'> {
+    return !!v && v.statusCode === 200 && v.data === 'done';
+}
+
+/**
+ * isLexError tests error response (of the source, if specified),
+ * the error message is passed in data
+ */
+export function isLexError(
+    v: LexResponse,
+    source?: Source
+): v is LexResponse<string> {
+    return (
+        !!v &&
+        (source === undefined || v.source === source) &&
+        v.statusCode >= 400 &&
+        typeof v.data === 'string'
+    );
+}
+
+/**
+ * isLexData tests data response of the source
+ */
+export function isLexData<S extends LexSource>(
+    v: LexResponse,
+    source: S
+): v is LexResponse<LexSourceData[S]> {
+    return (
+        !!v &&
+        v.source === source &&
+        v.statusCode < 400 &&
+        !!v.data &&
+        v.data !== 'done' &&
+        typeof v.data !== 'string'
+    );
+}
+
 export function isAsscData(v: LexResponse): v is LexResponse<ASSCData> {
     return (
-        v &&
-        v.source === Source.ASSC &&
+        isLexData(v, Source.ASSC) &&
         v.type === Type.ASSCRaw &&
         Array.isArray(v.data)
     );
@@ -68,132 +160,35 @@ export function isAsscData(v: LexResponse): v is LexResponse<ASSCData> {
 
 export function isAsscHtml(v: LexResponse): v is LexResponse<ASSCHtmlData> {
     return (
-        v &&
-        v.source === Source.ASSC &&
+        isLexData(v, Source.ASSC) &&
         v.type === Type.ASSCHTML &&
         Array.isArray(v.data)
     );
 }
 
-export function isAsscDone(v: LexResponse): v is LexResponse<'done'> {
-    return (
-        v &&
-        v.source === Source.ASSC &&
-        v.statusCode === 200 &&
-        v.data === 'done'
-    );
-}
-
-export function isAsscError(v: LexResponse): v is LexResponse<string> {
-    return (
-        v &&
-        v.source === Source.ASSC &&
-        v.statusCode >= 400 &&
-        typeof v.data === 'string' &&
-        v.data !== 'done'
-    );
-}
-
-export function isIjpData(v: LexResponse): v is LexResponse<IJPData> {
-    return (
-        v &&
-        v.source === Source.IJP &&
-        !!v.data &&
-        v.data !== 'done' &&
-        typeof v.data !== 'string'
-    );
-}
-
-export function isIjpDone(v: LexResponse): v is LexResponse<'done'> {
-    return (
-        v &&
-        v.source === Source.IJP &&
-        v.statusCode === 200 &&
-        v.data === 'done'
-    );
-}
-
-export function isIjpError(v: LexResponse): v is LexResponse<string> {
-    return (
-        v &&
-        v.source === Source.IJP &&
-        v.statusCode >= 400 &&
-        typeof v.data === 'string' &&
-        v.data !== 'done'
-    );
-}
-
-export function isSscData(v: LexResponse): v is LexResponse<SSCData> {
-    return (
-        v &&
-        v.source === Source.SSC &&
-        !!v.data &&
-        v.data !== 'done' &&
-        typeof v.data !== 'string'
-    );
-}
-
-export function isSscDone(v: LexResponse): v is LexResponse<'done'> {
-    return (
-        v &&
-        v.source === Source.SSC &&
-        v.statusCode === 200 &&
-        v.data === 'done'
-    );
-}
-
-export function isSscError(v: LexResponse): v is LexResponse<string> {
-    return (
-        v &&
-        v.source === Source.SSC &&
-        v.statusCode >= 400 &&
-        typeof v.data === 'string' &&
-        v.data !== 'done'
-    );
-}
-
-export function isSsjcData(v: LexResponse): v is LexResponse<SSJCData> {
-    return (
-        v &&
-        v.source === Source.SSJC &&
-        !!v.data &&
-        v.data !== 'done' &&
-        typeof v.data !== 'string'
-    );
-}
-
-export function isSsjcDone(v: LexResponse): v is LexResponse<'done'> {
-    return (
-        v &&
-        v.source === Source.SSJC &&
-        v.statusCode === 200 &&
-        v.data === 'done'
-    );
-}
-
-export function isSsjcError(v: LexResponse): v is LexResponse<string> {
-    return (
-        v &&
-        v.source === Source.SSJC &&
-        v.statusCode >= 400 &&
-        typeof v.data === 'string' &&
-        v.data !== 'done'
-    );
-}
-
+/**
+ * getErrorMessage returns translated error message of the error response,
+ * the source is referred by its name, so the messages are common to all sources
+ */
 export function getErrorMessage(
-    lexResponse: LexResponse<string>
-): Array<string> {
+    lexResponse: LexResponse<string>,
+    translate: (key: string, args?: { [key: string]: string }) => string
+): string {
+    const source = translate(`lex_common__source_${lexResponse.source}`);
     switch (lexResponse.statusCode) {
         case 503:
-            return [`lex_common__${lexResponse.source}_unavailable`];
+            return translate('lex_common__source_unavailable_{source}', {
+                source,
+            });
         case 404:
-            return [
-                `lex_common__${lexResponse.source}_not_found`,
-                `: '${lexResponse.id}'`,
-            ];
+            return translate('lex_common__source_not_found_{source}_{id}', {
+                source,
+                id: lexResponse.id,
+            });
         default:
-            return [`lex_common__${lexResponse.source}_failed`];
+            return translate('lex_common__source_failed_{source}', {
+                source,
+            });
     }
 }
 
@@ -242,10 +237,13 @@ export class LexApi implements DataApi<LexArgs, LexResponse> {
         queryArgs: LexArgs
     ): Observable<LexResponse> {
         const params = [
-            ...this.prepareArgs('assc_id', queryArgs.asscIds),
-            ...this.prepareArgs('ijp_id', queryArgs.ijpIds),
-            ...this.prepareArgs('ssc_id', queryArgs.sscIds),
-            ...this.prepareArgs('ssjc_id', queryArgs.ssjcIds),
+            ...pipe(
+                queryArgs,
+                Dict.toEntries(),
+                List.flatMap(([source, ids]) =>
+                    this.prepareArgs(`${source}_id`, ids)
+                )
+            ),
             this.prepareArgs('event', [`DataTile-${tileId}.${queryIdx}`]),
         ];
         const emptyArgs = isEmptyArgs(queryArgs);

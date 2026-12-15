@@ -31,14 +31,11 @@ import { LexItem } from '../lexCommon/types/dictionary.js';
 import {
     LexResponse,
     isAsscData,
-    isAsscError,
-    isAsscDone,
-    isIjpData,
-    isIjpError,
-    isIjpDone,
+    isLexData,
+    isLexError,
 } from '../lexCommon/api.js';
+import { consumeLexStream } from '../lexCommon/stream.js';
 import { IJPData } from '../lexCommon/types/ijp.js';
-import { scan } from 'rxjs';
 import { Actions as LexCommonActions } from '../lexCommon/actions.js';
 import { TermFrequency } from '../../../api/vendor/mquery/termFrequency.js';
 
@@ -125,16 +122,11 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
             Actions.TilePartialDataLoaded,
             (action) => action.payload.tileId === this.tileId,
             (state, action) => {
-                if (
-                    isAsscData(action.payload.resp) ||
-                    isAsscError(action.payload.resp)
-                ) {
-                    state.sourceData.assc = action.payload.resp;
-                } else if (
-                    isIjpData(action.payload.resp) ||
-                    isIjpError(action.payload.resp)
-                ) {
-                    state.sourceData.ijp = action.payload.resp;
+                const resp = action.payload.resp;
+                if (resp.source === Source.ASSC) {
+                    state.sourceData.assc = resp as SourceData[Source.ASSC];
+                } else if (resp.source === Source.IJP) {
+                    state.sourceData.ijp = resp as SourceData[Source.IJP];
                 }
             }
         );
@@ -212,78 +204,45 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
         dispatch: SEDispatcher,
         state: LexOverviewModelState
     ) {
-        streaming
-            .registerTileRequest<LexResponse>({
+        consumeLexStream(
+            streaming.registerTileRequest<LexResponse>({
                 tileId: this.tileId,
                 queryIdx: 0, // TODO
                 otherTileId: this.readDataFromTile,
                 otherTileQueryIdx: 0, // TODO
                 contentType: 'application/json',
-            })
-            .pipe(
-                scan(
-                    (data, resp) => {
-                        if (data.done.assc && data.done.ijp) {
-                            data.dispatched = true;
-                            return data;
-                        }
-
-                        if (
-                            (isAsscData(resp) || isAsscError(resp)) &&
-                            !data.done.assc
-                        ) {
-                            dispatch<typeof Actions.TilePartialDataLoaded>({
-                                name: Actions.TilePartialDataLoaded.name,
-                                payload: {
-                                    tileId: this.tileId,
-                                    resp,
-                                },
-                            });
-                            data.hasData = true;
-                            data.done.assc = true;
-                        } else if (
-                            (isIjpData(resp) || isIjpError(resp)) &&
-                            !data.done.ijp
-                        ) {
-                            dispatch<typeof Actions.TilePartialDataLoaded>({
-                                name: Actions.TilePartialDataLoaded.name,
-                                payload: {
-                                    tileId: this.tileId,
-                                    resp,
-                                },
-                            });
-                            data.hasData = true;
-                            data.done.ijp = true;
-                        } else if (isAsscDone(resp)) {
-                            data.done.assc = true;
-                        } else if (isIjpDone(resp)) {
-                            data.done.ijp = true;
-                        } else if (resp === null) {
-                            data.done.assc = true;
-                            data.done.ijp = true;
-                        }
-                        return data;
-                    },
-                    {
-                        hasData: false,
-                        done: { assc: false, ijp: false },
-                        dispatched: false,
-                    }
-                )
-            )
-            .subscribe({
-                next: (data) => {
-                    if (data.done.assc && data.done.ijp && !data.dispatched) {
-                        dispatch<typeof Actions.TileDataLoaded>({
-                            name: Actions.TileDataLoaded.name,
+            }),
+            {
+                sources: [Source.ASSC, Source.IJP],
+                // only general data of the first item of each source are displayed
+                firstResponseOnly: true,
+                onResponse: (resp) => {
+                    if (
+                        isLexError(resp) ||
+                        isAsscData(resp) ||
+                        isLexData(resp, Source.IJP)
+                    ) {
+                        dispatch<typeof Actions.TilePartialDataLoaded>({
+                            name: Actions.TilePartialDataLoaded.name,
                             payload: {
                                 tileId: this.tileId,
-                                isEmpty: false, // this tile is never empty
+                                resp,
                             },
                         });
+                        return true;
                     }
+                    return false;
                 },
-                error: (error) => {
+                onDone: () => {
+                    dispatch<typeof Actions.TileDataLoaded>({
+                        name: Actions.TileDataLoaded.name,
+                        payload: {
+                            tileId: this.tileId,
+                            isEmpty: false, // this tile is never empty
+                        },
+                    });
+                },
+                onError: (error) => {
                     console.error(error);
                     dispatch<typeof Actions.TileDataLoaded>({
                         name: Actions.TileDataLoaded.name,
@@ -294,6 +253,7 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
                         },
                     });
                 },
-            });
+            }
+        );
     }
 }

@@ -27,7 +27,7 @@ import { Actions as GlobalActions } from '../../../models/actions.js';
 import { Actions } from './actions.js';
 import { getCurrentVariant, isLexQueryMatch } from './types/dictionary.js';
 import { getTracedExtraData } from './debug/trace.js';
-import { getIdWithParent, isValidIjpId, LexApi, LexArgs } from './api.js';
+import { LexApi, lexArgsFromVariant } from './api.js';
 import { LexSourceApi } from './sourceApi.js';
 import { List, pipe } from 'cnc-tskit';
 import { IDataStreaming } from '../../../page/streaming.js';
@@ -267,53 +267,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
         dispatch: SEDispatcher
     ) {
         const variant = getCurrentVariant(state.currQueryMatch);
-        const args: LexArgs = {
-            asscIds:
-                variant && variant.sources[Source.ASSC]
-                    ? pipe(
-                          variant.sources[Source.ASSC],
-                          List.map((v) => v.id),
-                          List.reduce(
-                              (acc, curr, i) => List.addUnique(curr, acc),
-                              []
-                          )
-                      )
-                    : [],
-            ijpIds:
-                variant && variant.sources[Source.IJP]
-                    ? pipe(
-                          variant.sources[Source.IJP],
-                          List.map((v) => v.id),
-                          List.reduce(
-                              (acc, curr, i) => List.addUnique(curr, acc),
-                              []
-                          ),
-                          List.filter((id) => isValidIjpId(id))
-                      )
-                    : [],
-            sscIds:
-                variant && variant.sources[Source.SSC]
-                    ? pipe(
-                          variant.sources[Source.SSC],
-                          List.map((v) => getIdWithParent(v)),
-                          List.reduce(
-                              (acc, curr, i) => List.addUnique(curr, acc),
-                              []
-                          )
-                      )
-                    : [],
-            ssjcIds:
-                variant && variant.sources[Source.SSJC]
-                    ? pipe(
-                          variant.sources[Source.SSJC],
-                          List.map((v) => v.id),
-                          List.reduce(
-                              (acc, curr, i) => List.addUnique(curr, acc),
-                              []
-                          )
-                      )
-                    : [],
-        };
+        const args = lexArgsFromVariant(variant);
         this.lexApi.call(streaming, this.tileId, 0, args).subscribe({
             complete: () => {
                 dispatch<typeof Actions.TileDataLoaded>({

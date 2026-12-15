@@ -16,16 +16,18 @@
  * limitations under the License.
  */
 
-import { Dict, List, pipe } from 'cnc-tskit';
+import { List, pipe } from 'cnc-tskit';
 import { IActionDispatcher, ViewUtils, useModel } from 'kombo';
 import * as React from 'react';
 import { Theme } from '../../../page/theme.js';
 import { CoreTileComponentProps, TileComponent } from '../../../page/tile.js';
-import { LexMeaningModel } from './model.js';
+import { LexMeaningModel, MeaningSource } from './model.js';
 import * as S from './style.js';
 import { GlobalComponents } from '../../../views/common/index.js';
 import { SubtileRow } from '../lexCommon/style.js';
 import { Source } from '../lexCommon/types/enums.js';
+import { SSCData } from '../lexCommon/types/ssc.js';
+import { SSJCData } from '../lexCommon/types/ssjc.js';
 import { initLexComponents } from '../lexCommon/components.js';
 import { getErrorMessage, LexResponse } from '../lexCommon/api.js';
 import { SystemMessageType } from '../../../types.js';
@@ -317,40 +319,44 @@ export function init(
         );
     };
 
-    // -------------------- <SSCLexSubtile /> -----------------------------------
+    // -------------------- <HTMLLexSubtile /> -----------------------------------
 
-    const SSCLexSubtile: React.FC<SubtileProps> = (props) => {
+    // sources providing an HTML entry (with an optional parent entry)
+    const HTMLLexSubtile: React.FC<
+        SubtileProps & {
+            source: Source.SSC | Source.SSJC;
+            Style: typeof S.SSCStyle;
+        }
+    > = (props) => {
         const state = useModel(model);
+        const items: Array<LexResponse<SSCData | SSJCData>> =
+            state.data[props.source];
+        const isParent = (item: LexResponse<SSCData | SSJCData>) =>
+            'is_parent' in item.data && item.data.is_parent;
 
         return (
             <lexComponents.Subtile
                 tileId={props.tileId}
-                source={Source.SSC}
+                source={props.source}
                 className="data-box"
             >
                 <globalComponents.Scroller
-                    resetKey={state.data.ssc}
+                    resetKey={items}
                     onOverflowChange={props.onOverflowChange}
                 >
                     {List.map(
                         (item, i) => (
-                            <React.Fragment key={`ssc-${i}`}>
-                                {i > 0 && !item.data.is_parent ? (
-                                    <hr
-                                        key={`ssc-hr-${i}`}
-                                        className="itemDivider"
-                                    />
+                            <React.Fragment key={`${props.source}-${i}`}>
+                                {i > 0 && !isParent(item) ? (
+                                    <hr className="itemDivider" />
                                 ) : null}
-                                {item.data.is_parent ? (
+                                {isParent(item) ? (
                                     <span className="ke-slovu">ke slovu</span>
                                 ) : null}
                                 <S.MeaningItem
-                                    key={`ssc-item-${i}`}
-                                    className={
-                                        item.data.is_parent ? 'parent' : ''
-                                    }
+                                    className={isParent(item) ? 'parent' : ''}
                                 >
-                                    <S.SSCStyle
+                                    <props.Style
                                         dangerouslySetInnerHTML={{
                                             __html: item.data.html_content,
                                         }}
@@ -358,51 +364,28 @@ export function init(
                                 </S.MeaningItem>
                             </React.Fragment>
                         ),
-                        state.data.ssc
+                        items
                     )}
                 </globalComponents.Scroller>
             </lexComponents.Subtile>
         );
     };
 
-    // -------------------- <SSJCLexSubtile /> -----------------------------------
+    // -------------------- source subtiles registry -----------------------------------
 
-    const SSJCLexSubtile: React.FC<SubtileProps> = (props) => {
-        const state = useModel(model);
-
-        return (
-            <lexComponents.Subtile
-                tileId={props.tileId}
+    const sourceSubtiles: { [S in MeaningSource]: React.FC<SubtileProps> } = {
+        [Source.ASSC]: ASSCLexSubtile,
+        [Source.IJP]: IJPLexSubtile,
+        [Source.SSC]: (props) => (
+            <HTMLLexSubtile {...props} source={Source.SSC} Style={S.SSCStyle} />
+        ),
+        [Source.SSJC]: (props) => (
+            <HTMLLexSubtile
+                {...props}
                 source={Source.SSJC}
-                className="data-box"
-            >
-                <globalComponents.Scroller
-                    resetKey={state.data.ssjc}
-                    onOverflowChange={props.onOverflowChange}
-                >
-                    {List.map(
-                        (item, i) => (
-                            <React.Fragment key={`ssjc-${i}`}>
-                                {i > 0 ? (
-                                    <hr
-                                        key={`ssjc-hr-${i}`}
-                                        className="itemDivider"
-                                    />
-                                ) : null}
-                                <S.MeaningItem key={`ssjc-item-${i}`}>
-                                    <S.SSJCStyle
-                                        dangerouslySetInnerHTML={{
-                                            __html: item.data.html_content,
-                                        }}
-                                    />
-                                </S.MeaningItem>
-                            </React.Fragment>
-                        ),
-                        state.data.ssjc
-                    )}
-                </globalComponents.Scroller>
-            </lexComponents.Subtile>
-        );
+                Style={S.SSJCStyle}
+            />
+        ),
     };
 
     // -------------------- <UsageNotesSubileView /> -----------------------------------
@@ -545,84 +528,54 @@ export function init(
                 ? { minHeight: `${naturalHeightRef.current + stretch}px` }
                 : {};
 
-        const renderErrors = () => {
-            return pipe(
-                state.sourcePriority,
-                // display only IJP, ASSC errors (notes)
-                // or errors of sources with higer priority than used source
-                List.filter(
-                    (source, i) =>
-                        source === Source.IJP ||
-                        source === Source.ASSC ||
-                        i <
-                            List.findIndex(
-                                (v) => v === state.usedSource,
-                                state.sourcePriority
-                            )
-                ),
-                List.flatMap(
-                    (source) =>
-                        (state.sourceErrors[source] || []) as Array<
-                            LexResponse<string>
-                        >
-                ),
-                List.map((errResp, index) => (
+        // display IJP, ASSC errors (notes) and errors of the used source
+        // or sources with higher priority than the used source
+        const usedSourceIdx = List.findIndex(
+            (v) => v === state.usedSource,
+            state.sourcePriority
+        );
+        const visibleErrors = pipe(
+            state.sourcePriority,
+            List.filter(
+                (source, i) =>
+                    source === Source.IJP ||
+                    source === Source.ASSC ||
+                    i <= usedSourceIdx
+            ),
+            List.flatMap(
+                (source) =>
+                    (state.sourceErrors[source] || []) as Array<
+                        LexResponse<string>
+                    >
+            )
+        );
+
+        const renderErrors = () =>
+            List.map(
+                (errResp, index) => (
                     <lexComponents.MessageSubtile
                         key={`error-${index}`}
                         systemMessageType={SystemMessageType.ERROR}
                         className="error-box"
                     >
-                        {List.map(
-                            (msg, msgIndex) => (
-                                <React.Fragment
-                                    key={`error-${index}-msg-${msgIndex}`}
-                                >
-                                    {ut.translate(msg)}
-                                </React.Fragment>
-                            ),
-                            getErrorMessage(errResp)
+                        {getErrorMessage(errResp, (key, args) =>
+                            ut.translate(key, args)
                         )}
                     </lexComponents.MessageSubtile>
-                ))
+                ),
+                visibleErrors
             );
-        };
 
         const hasValidData = !List.empty(state.data[state.usedSource]);
-        const hasErrors = Dict.some((v) => !List.empty(v), state.sourceErrors);
-        const renderData = (usedSource: string) => {
-            if (hasValidData) {
-                switch (usedSource) {
-                    case Source.ASSC:
-                        return (
-                            <ASSCLexSubtile
-                                tileId={props.tileId}
-                                onOverflowChange={handleOverflowChange}
-                            />
-                        );
-                    case Source.IJP:
-                        return (
-                            <IJPLexSubtile
-                                tileId={props.tileId}
-                                onOverflowChange={handleOverflowChange}
-                            />
-                        );
-                    case Source.SSC:
-                        return (
-                            <SSCLexSubtile
-                                tileId={props.tileId}
-                                onOverflowChange={handleOverflowChange}
-                            />
-                        );
-                    case Source.SSJC:
-                        return (
-                            <SSJCLexSubtile
-                                tileId={props.tileId}
-                                onOverflowChange={handleOverflowChange}
-                            />
-                        );
-                }
-            }
-            return null;
+        const hasErrors = !List.empty(visibleErrors);
+        const renderData = (usedSource: Source) => {
+            const SourceSubtile = sourceSubtiles[usedSource as MeaningSource];
+            return hasValidData && SourceSubtile ? (
+                <SourceSubtile
+                    tileId={props.tileId}
+                    onOverflowChange={handleOverflowChange}
+                />
+            ) : null;
         };
 
         return (

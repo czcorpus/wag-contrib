@@ -36,14 +36,10 @@ import {
     AltViewIconProps,
     lemLevelSupport,
 } from '../../../page/tile.js';
-import { LexMeaningModel } from './model.js';
+import { emptyMeaningData, LexMeaningModel, MeaningSource } from './model.js';
 import { Source } from '../lexCommon/types/enums.js';
 
-export type SupportedSource =
-    | Source.ASSC
-    | Source.IJP
-    | Source.SSC
-    | Source.SSJC;
+export type SupportedSource = MeaningSource;
 
 export interface LexMeaningTileConf extends TileConf {
     sourcePriority: Array<SupportedSource>;
@@ -102,18 +98,8 @@ export class LexMeaningTile implements ITileProvider {
                 currQueryMatch: List.map(findCurrQueryMatch, queryMatches)[0],
                 sourcePriority: conf.sourcePriority,
                 usedSource: conf.sourcePriority[0] || Source.ASSC,
-                data: {
-                    [Source.ASSC]: [],
-                    [Source.IJP]: [],
-                    [Source.SSC]: [],
-                    [Source.SSJC]: [],
-                },
-                sourceErrors: {
-                    [Source.ASSC]: [],
-                    [Source.IJP]: [],
-                    [Source.SSC]: [],
-                    [Source.SSJC]: [],
-                },
+                data: emptyMeaningData(),
+                sourceErrors: emptyMeaningData(),
                 error: null,
                 backlink: null,
             },

@@ -45,9 +45,8 @@ import { SystemMessageType } from '../../../../types.js';
 import {
     getErrorMessage,
     isAsscData,
-    isAsscError,
-    isIjpData,
-    isIjpError,
+    isLexData,
+    isLexError,
     isValidIjpId,
 } from '../../lexCommon/api.js';
 
@@ -442,7 +441,7 @@ export function init(
                   isDeferred: true,
               } as LexItem);
 
-        const ijpHasForms = isIjpData(state.sourceData.ijp)
+        const ijpHasForms = isLexData(state.sourceData.ijp, Source.IJP)
             ? !!state.sourceData.ijp.data.grammarCase ||
               !!state.sourceData.ijp.data.conjugation ||
               !!state.sourceData.ijp.data.comparison
@@ -478,7 +477,7 @@ export function init(
 
             case Source.IJP:
                 if (
-                    isIjpData(state.sourceData.ijp) &&
+                    isLexData(state.sourceData.ijp, Source.IJP) &&
                     state.sourceData.ijp.data
                 ) {
                     pronunciation = state.sourceData.ijp.data.pronunciation;
@@ -545,7 +544,8 @@ export function init(
                       ),
                   ]),
                   ...buildSubtiles([
-                      ...(isIjpData(state.sourceData.ijp) && !ijpRefId
+                      ...(isLexData(state.sourceData.ijp, Source.IJP) &&
+                      !ijpRefId
                           ? ijpViews.rows(state.sourceData.ijp.data)
                           : []),
                       ijpRefId
@@ -568,13 +568,13 @@ export function init(
             isCorpusVariant
                 ? []
                 : [state.sourceData.assc, state.sourceData.ijp],
-            List.filter((v) => isAsscError(v) || isIjpError(v)),
+            List.filter((v) => isLexError(v)),
             List.map((v, i) => (
                 <lexComponents.MessageSubtile
                     key={i}
                     systemMessageType={SystemMessageType.ERROR}
                 >
-                    {List.map((msg) => ut.translate(msg), getErrorMessage(v))}
+                    {getErrorMessage(v, (key, args) => ut.translate(key, args))}
                 </lexComponents.MessageSubtile>
             ))
         );
