@@ -26,12 +26,14 @@ import { ASSCData, ASSCHtmlData } from './types/assc.js';
 import { IJPData as IJPData } from './types/ijp.js';
 import { Source, Type } from './types/enums.js';
 import { SSCData } from './types/ssc.js';
+import { SSJCData } from './types/ssjc.js';
 import { LexID } from './types/dictionary.js';
 
 export interface LexArgs {
     asscIds: string[];
     ijpIds: string[];
     sscIds: string[];
+    ssjcIds: string[];
 }
 
 export function isEmptyArgs(args: LexArgs): boolean {
@@ -39,7 +41,14 @@ export function isEmptyArgs(args: LexArgs): boolean {
 }
 
 export interface LexResponse<
-    T = SSCData | IJPData | ASSCData | ASSCHtmlData | 'done' | string,
+    T =
+        | SSCData
+        | SSJCData
+        | IJPData
+        | ASSCData
+        | ASSCHtmlData
+        | 'done'
+        | string,
 > {
     source: Source;
     type: string;
@@ -143,6 +152,35 @@ export function isSscError(v: LexResponse): v is LexResponse<string> {
     );
 }
 
+export function isSsjcData(v: LexResponse): v is LexResponse<SSJCData> {
+    return (
+        v &&
+        v.source === Source.SSJC &&
+        !!v.data &&
+        v.data !== 'done' &&
+        typeof v.data !== 'string'
+    );
+}
+
+export function isSsjcDone(v: LexResponse): v is LexResponse<'done'> {
+    return (
+        v &&
+        v.source === Source.SSJC &&
+        v.statusCode === 200 &&
+        v.data === 'done'
+    );
+}
+
+export function isSsjcError(v: LexResponse): v is LexResponse<string> {
+    return (
+        v &&
+        v.source === Source.SSJC &&
+        v.statusCode >= 400 &&
+        typeof v.data === 'string' &&
+        v.data !== 'done'
+    );
+}
+
 export function getErrorMessage(
     lexResponse: LexResponse<string>
 ): Array<string> {
@@ -207,6 +245,7 @@ export class LexApi implements DataApi<LexArgs, LexResponse> {
             ...this.prepareArgs('assc_id', queryArgs.asscIds),
             ...this.prepareArgs('ijp_id', queryArgs.ijpIds),
             ...this.prepareArgs('ssc_id', queryArgs.sscIds),
+            ...this.prepareArgs('ssjc_id', queryArgs.ssjcIds),
             this.prepareArgs('event', [`DataTile-${tileId}.${queryIdx}`]),
         ];
         const emptyArgs = isEmptyArgs(queryArgs);

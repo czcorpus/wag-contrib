@@ -302,6 +302,17 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                           )
                       )
                     : [],
+            ssjcIds:
+                variant && variant.sources[Source.SSJC]
+                    ? pipe(
+                          variant.sources[Source.SSJC],
+                          List.map((v) => v.id),
+                          List.reduce(
+                              (acc, curr, i) => List.addUnique(curr, acc),
+                              []
+                          )
+                      )
+                    : [],
         };
         this.lexApi.call(streaming, this.tileId, 0, args).subscribe({
             complete: () => {

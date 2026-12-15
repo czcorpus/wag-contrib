@@ -39,7 +39,11 @@ import {
 import { LexMeaningModel } from './model.js';
 import { Source } from '../lexCommon/types/enums.js';
 
-export type SupportedSource = Source.ASSC | Source.IJP | Source.SSC;
+export type SupportedSource =
+    | Source.ASSC
+    | Source.IJP
+    | Source.SSC
+    | Source.SSJC;
 
 export interface LexMeaningTileConf extends TileConf {
     sourcePriority: Array<SupportedSource>;
@@ -102,11 +106,13 @@ export class LexMeaningTile implements ITileProvider {
                     [Source.ASSC]: [],
                     [Source.IJP]: [],
                     [Source.SSC]: [],
+                    [Source.SSJC]: [],
                 },
                 sourceErrors: {
                     [Source.ASSC]: [],
                     [Source.IJP]: [],
                     [Source.SSC]: [],
+                    [Source.SSJC]: [],
                 },
                 error: null,
                 backlink: null,

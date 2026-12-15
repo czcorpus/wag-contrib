@@ -365,6 +365,46 @@ export function init(
         );
     };
 
+    // -------------------- <SSJCLexSubtile /> -----------------------------------
+
+    const SSJCLexSubtile: React.FC<SubtileProps> = (props) => {
+        const state = useModel(model);
+
+        return (
+            <lexComponents.Subtile
+                tileId={props.tileId}
+                source={Source.SSJC}
+                className="data-box"
+            >
+                <globalComponents.Scroller
+                    resetKey={state.data.ssjc}
+                    onOverflowChange={props.onOverflowChange}
+                >
+                    {List.map(
+                        (item, i) => (
+                            <React.Fragment key={`ssjc-${i}`}>
+                                {i > 0 ? (
+                                    <hr
+                                        key={`ssjc-hr-${i}`}
+                                        className="itemDivider"
+                                    />
+                                ) : null}
+                                <S.MeaningItem key={`ssjc-item-${i}`}>
+                                    <S.SSJCStyle
+                                        dangerouslySetInnerHTML={{
+                                            __html: item.data.html_content,
+                                        }}
+                                    />
+                                </S.MeaningItem>
+                            </React.Fragment>
+                        ),
+                        state.data.ssjc
+                    )}
+                </globalComponents.Scroller>
+            </lexComponents.Subtile>
+        );
+    };
+
     // -------------------- <UsageNotesSubileView /> -----------------------------------
 
     const UsageNotesSubtileView: React.FC<{ tileId: number }> = (props) => {
@@ -569,6 +609,13 @@ export function init(
                     case Source.SSC:
                         return (
                             <SSCLexSubtile
+                                tileId={props.tileId}
+                                onOverflowChange={handleOverflowChange}
+                            />
+                        );
+                    case Source.SSJC:
+                        return (
+                            <SSJCLexSubtile
                                 tileId={props.tileId}
                                 onOverflowChange={handleOverflowChange}
                             />

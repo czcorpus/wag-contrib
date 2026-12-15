@@ -20,7 +20,7 @@ import { IActionQueue, SEDispatcher } from 'kombo';
 import { IAppServices } from '../../../appServices.js';
 import { Backlink } from '../../../page/tile.js';
 import { Actions } from './actions.js';
-import { Dict, List } from 'cnc-tskit';
+import { Dict, List, tuple } from 'cnc-tskit';
 import { LemmatizationLevel, QueryMatch } from '../../../query/index.js';
 import { IDataStreaming } from '../../../page/streaming.js';
 import { HTMLBlock } from '../lexCommon/types/assc.js';
@@ -34,6 +34,9 @@ import {
     isSscData,
     isSscDone,
     isSscError,
+    isSsjcData,
+    isSsjcDone,
+    isSsjcError,
     LexResponse,
 } from '../lexCommon/api.js';
 import { filter, scan } from 'rxjs';
@@ -41,6 +44,7 @@ import { TileStatelessModel } from '../../../models/tiles/base.js';
 import { IJPData } from '../lexCommon/types/ijp.js';
 import { Source } from '../lexCommon/types/enums.js';
 import { SSCData } from '../lexCommon/types/ssc.js';
+import { SSJCData } from '../lexCommon/types/ssjc.js';
 import { getCurrentVariant } from '../lexCommon/types/dictionary.js';
 
 export interface LexMeaningModelState {
@@ -51,11 +55,13 @@ export interface LexMeaningModelState {
         [Source.IJP]: Array<LexResponse<IJPData>>;
         [Source.ASSC]: Array<LexResponse<HTMLBlock[]>>;
         [Source.SSC]: Array<LexResponse<SSCData>>;
+        [Source.SSJC]: Array<LexResponse<SSJCData>>;
     };
     sourceErrors: {
         [Source.IJP]: Array<LexResponse<string>>;
         [Source.ASSC]: Array<LexResponse<string>>;
         [Source.SSC]: Array<LexResponse<string>>;
+        [Source.SSJC]: Array<LexResponse<string>>;
     };
     error: string;
     backlink: Backlink;
@@ -148,7 +154,8 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
                 if (
                     isAsscHtml(action.payload.response) ||
                     isIjpData(action.payload.response) ||
-                    isSscData(action.payload.response)
+                    isSscData(action.payload.response) ||
+                    isSsjcData(action.payload.response)
                 ) {
                     state.data[action.payload.response.source].push(
                         action.payload.response
@@ -156,7 +163,8 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
                 } else if (
                     isAsscError(action.payload.response) ||
                     isIjpError(action.payload.response) ||
-                    isSscError(action.payload.response)
+                    isSscError(action.payload.response) ||
+                    isSsjcError(action.payload.response)
                 ) {
                     state.sourceErrors[action.payload.response.source].push(
                         action.payload.response
@@ -243,10 +251,22 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
                             if (!!resp.data.html_content) {
                                 data.hasData = true;
                             }
+                        } else if (isSsjcData(resp)) {
+                            dispatch<typeof Actions.TilePartialDataLoaded>({
+                                name: Actions.TilePartialDataLoaded.name,
+                                payload: {
+                                    tileId: this.tileId,
+                                    response: resp,
+                                },
+                            });
+                            if (!!resp.data.html_content) {
+                                data.hasData = true;
+                            }
                         } else if (
                             isAsscError(resp) ||
                             isIjpError(resp) ||
-                            isSscError(resp)
+                            isSscError(resp) ||
+                            isSsjcError(resp)
                         ) {
                             dispatch<typeof Actions.TilePartialDataLoaded>({
                                 name: Actions.TilePartialDataLoaded.name,
@@ -259,7 +279,8 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
                         } else if (
                             isAsscDone(resp) ||
                             isIjpDone(resp) ||
-                            isSscDone(resp)
+                            isSscDone(resp) ||
+                            isSsjcDone(resp)
                         ) {
                             data.done[resp.source] = true;
                         } else if (resp === null) {
@@ -269,8 +290,19 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
                     },
                     {
                         hasData: false,
-                        done: { assc: false, ijp: false, ssc: false },
+                        // only responses of used sources pass the filter above,
+                        // so only their completion is awaited
+                        done: Dict.fromEntries(
+                            List.map(
+                                (source) => tuple(source as string, false),
+                                state.sourcePriority
+                            )
+                        ),
                         dispatched: false,
+                    } as {
+                        hasData: boolean;
+                        done: { [source: string]: boolean };
+                        dispatched: boolean;
                     }
                 )
             )
