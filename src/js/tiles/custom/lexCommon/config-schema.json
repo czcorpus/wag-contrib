@@ -4,6 +4,36 @@
         "apiURL": {
             "type": "string"
         },
+        "sources": {
+            "description": "Sources requested from the lex API, only sources displayed\nby the dependent tiles should be listed, so the original data sources\nare not queried needlessly. A nested array is a group of sources\nin priority order, only the first one available for the variant\nis requested (it should match `sourcePriority` of the meaning tile).\nE.g. `[\"assc\", \"ijp\", [\"assc\", \"ssc\", \"ijp\", \"ssjc\"]]`\nAll the sources are requested if missing.",
+            "type": "array",
+            "items": {
+                "description": "Requested lex API source, an array means a group of sources in priority\norder, only the first one available for the variant is requested\n(e.g. the meaning tile displays only the source with the highest priority)",
+                "anyOf": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "assc",
+                                "ijp",
+                                "ssc",
+                                "ssjc"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "enum": [
+                            "assc",
+                            "ijp",
+                            "ssc",
+                            "ssjc"
+                        ],
+                        "type": "string"
+                    }
+                ]
+            }
+        },
         "backlinkConf": {
             "$ref": "#/definitions/Partial<Record<Source,{url:string;}>>"
         },

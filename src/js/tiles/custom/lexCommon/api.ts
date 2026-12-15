@@ -72,17 +72,46 @@ export function isEmptyArgs(args: LexArgs): boolean {
     return List.every((source) => List.empty(args[source] || []), LEX_SOURCES);
 }
 
+export function isLexSource(v: string): v is LexSource {
+    return v in lexSourceIds;
+}
+
 /**
- * lexArgsFromVariant creates lex API arguments for all the sources
- * of the variant provided by the lex API
+ * Requested lex API source, an array means a group of sources in priority
+ * order, only the first one available for the variant is requested
+ * (e.g. the meaning tile displays only the source with the highest priority)
  */
-export function lexArgsFromVariant(variant: LexItem | null): LexArgs {
+export type LexSourceRequest = LexSource | Array<LexSource>;
+
+/**
+ * flattenSourceRequests returns all sources the requests can use
+ */
+export function flattenSourceRequests(
+    requests: Array<LexSourceRequest>
+): Array<LexSource> {
+    return List.flatMap((v) => (Array.isArray(v) ? v : [v]), requests);
+}
+
+/**
+ * lexArgsFromVariant creates lex API arguments for the requested sources
+ * available for the variant
+ */
+export function lexArgsFromVariant(
+    variant: LexItem | null,
+    requests: Array<LexSourceRequest>
+): LexArgs {
     if (!variant) {
         return {};
     }
+    const isAvailable = (source: LexSource) =>
+        isLexSource(source) && !List.empty(variant.sources[source] || []);
     return pipe(
-        LEX_SOURCES,
-        List.filter((source) => !List.empty(variant.sources[source] || [])),
+        requests,
+        List.flatMap((req) =>
+            Array.isArray(req)
+                ? List.filter(isAvailable, req).slice(0, 1)
+                : List.filter(isAvailable, [req])
+        ),
         List.map((source) =>
             tuple(
                 source,
