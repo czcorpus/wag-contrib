@@ -151,7 +151,7 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
             (state, action) => {
                 state.isBusy = false;
                 if (action.error) {
-                    state.error = action.error.message;
+                    state.error = appServices.normalizeHttpApiError(action.error);
                 }
             }
         );

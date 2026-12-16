@@ -238,7 +238,7 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
                     }
                 }
                 if (action.error) {
-                    state.error = action.error.message;
+                    state.error = appServices.normalizeHttpApiError(action.error);
                 }
             }
         );

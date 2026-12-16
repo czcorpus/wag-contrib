@@ -163,7 +163,7 @@ export class HexModel extends TileStatelessModel<HexModelState> {
                 state.isBusy = false;
                 state.word = state.currQueryMatches[0].word;
                 if (action.error) {
-                    state.error = action.error.message;
+                    state.error = appServices.normalizeHttpApiError(action.error);
                 } else {
                     state.data = action.payload.data;
                 }
