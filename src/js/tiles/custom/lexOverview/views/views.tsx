@@ -208,16 +208,6 @@ export function init(
             );
         };
 
-        const sameLemmaNotPosExists = (key: LexKey) => {
-            return (
-                List.findIndex(
-                    (v, i) =>
-                        v.key.lemma === key.lemma && v.key.pos !== key.pos,
-                    props.variants
-                ) !== -1
-            );
-        };
-
         const sameLemmaAndPosNotSpecifierExists = (key: LexKey) => {
             return (
                 List.findIndex(
@@ -231,14 +221,13 @@ export function init(
             );
         };
 
-        const someHomonymyExists = () => {
-            for (const v of props.variants) {
-                if (sameLemmaNotPosExists(v.key)) {
-                    return true;
-                }
-            }
-            return false;
-        };
+        // render PoS whenever the variants differ in PoS (not only for
+        // strict homonyms with the same lemma, e.g. "baht", "bát", "bát se")
+        const multiplePosExist = () =>
+            List.some(
+                (v) => v.key.pos !== props.variants[0].key.pos,
+                props.variants
+            );
 
         const itemWidth =
             List.size(groups) === 1 && List.size(props.variants) === 4
@@ -270,7 +259,7 @@ export function init(
                                           renderVariant(
                                               variantIdx,
                                               variant.key,
-                                              someHomonymyExists(),
+                                              multiplePosExist(),
                                               sameLemmaAndPosNotSpecifierExists(
                                                   variant.key
                                               ),
