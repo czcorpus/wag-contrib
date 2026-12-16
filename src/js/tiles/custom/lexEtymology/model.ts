@@ -119,6 +119,12 @@ export class LexEtymologyModel extends TileStatelessModel<LexEtymologyModelState
                 otherTileQueryIdx: 0, // TODO
                 contentType: 'application/json',
             })
-            .subscribe();
+            .subscribe({
+                // the tile does not use the data (yet), it just has to
+                // register its request so the stream group can start
+                error: (err) => {
+                    console.warn('etymology tile request failed:', err);
+                },
+            });
     }
 }
