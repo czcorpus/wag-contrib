@@ -267,12 +267,10 @@ export class LexApi implements DataApi<LexArgs, LexResponse> {
         queryArgs: LexArgs
     ): Observable<LexResponse> {
         const params = [
-            ...pipe(
-                queryArgs,
-                Dict.toEntries(),
-                List.flatMap(([source, ids]) =>
-                    this.prepareArgs(`${source}_id`, ids)
-                )
+            ...List.flatMap(
+                (source) =>
+                    this.prepareArgs(`${source}_id`, queryArgs[source] || []),
+                LEX_SOURCES
             ),
             this.prepareArgs('event', [`DataTile-${tileId}.${queryIdx}`]),
         ];
