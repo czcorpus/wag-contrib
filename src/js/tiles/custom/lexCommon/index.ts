@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 import { IActionDispatcher } from 'kombo';
-import { List } from 'cnc-tskit';
+import { List, pipe } from 'cnc-tskit';
 
 import { IAppServices } from '../../../appServices.js';
 import {
@@ -36,7 +36,13 @@ import {
     lemLevelSupport,
 } from '../../../page/tile.js';
 import { LexCommonModel } from './model.js';
-import { LexApi } from './api.js';
+import {
+    flattenSourceRequests,
+    isLexSource,
+    LEX_SOURCES,
+    LexApi,
+    LexSourceRequest,
+} from './api.js';
 import { LexSourceApi } from './sourceApi.js';
 import { Source } from './types/enums.js';
 import { isEasterEggQuery } from './model.js';
@@ -46,6 +52,18 @@ import { TermFrequencyApi } from '../../../api/vendor/mquery/termFrequency.js';
 
 export interface LexCommonTileConf extends TileConf {
     apiURL: string;
+
+    /**
+     * Sources requested from the lex API, only sources displayed
+     * by the dependent tiles should be listed, so the original data sources
+     * are not queried needlessly. A nested array is a group of sources
+     * in priority order, only the first one available for the variant
+     * is requested (it should match `sourcePriority` of the meaning tile).
+     * E.g. `["assc", "ijp", ["assc", "ssc", "ijp", "ssjc"]]`
+     * All the sources are requested if missing.
+     */
+    sources?: Array<LexSourceRequest>;
+
     backlinkConf: Partial<Record<Source, { url: string }>>;
 
     /**
@@ -123,6 +141,7 @@ export class LexCommonTile implements ITileProvider {
             lemLevelSupport: this.configuredLemLevels,
             multiWordSupport: this.supportsMultiWordQueries(),
             lexApi: this.lexApi,
+            lexSources: conf.sources?.length ? conf.sources : LEX_SOURCES,
             termFrequencyApi: conf.termFrequencyApiURL
                 ? new TermFrequencyApi(conf.termFrequencyApiURL)
                 : null,
@@ -227,7 +246,17 @@ export class LexCommonTile implements ITileProvider {
 }
 
 export const init: TileFactory<LexCommonTileConf> = {
-    sanityCheck: (args) => [],
+    sanityCheck: (args) =>
+        pipe(
+            flattenSourceRequests(args.conf.sources || []),
+            List.filter((source) => !isLexSource(source)),
+            List.map(
+                (source) =>
+                    new Error(
+                        `${args.conf.tileType}: unknown lex source ${source}, supported: ${LEX_SOURCES.join(', ')}`
+                    )
+            )
+        ),
 
     create: (args) => new LexCommonTile(args),
 };

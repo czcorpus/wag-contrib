@@ -133,7 +133,7 @@ export class LexDictionariesModel extends TileStatelessModel<LexDictionariesMode
                     }
                 }
                 if (action.error) {
-                    state.error = action.error.message;
+                    state.error = appServices.normalizeHttpApiError(action.error);
                 }
             }
         );

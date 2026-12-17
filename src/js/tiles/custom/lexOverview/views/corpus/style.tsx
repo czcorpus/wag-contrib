@@ -27,9 +27,17 @@ import { getLexTheme } from '../../../lexCommon/theme.js';
 export const FreqBand = styled.span<{ theme: Theme }>`
     display: flex;
     flex-wrap: nowrap;
-    align-items: flex-end;
+    align-items: stretch;
     font-size: 1.4em;
     margin: 0.5em 0;
+`;
+
+// full-height column around a block so the whole band height
+// (including the space above lower blocks) can be hovered
+export const FreqBandColumn = styled.span`
+    display: flex;
+    align-items: flex-end;
+    padding-right: 0.2em;
 `;
 
 export const FreqBlock = styled.span<{
@@ -37,7 +45,6 @@ export const FreqBlock = styled.span<{
     $height: number;
     $opacity: number;
 }>`
-    margin-right: 0.2em;
     width: 1.1em;
     height: ${(props) => props.$height}em;
     filter: opacity(${(props) => props.$opacity});

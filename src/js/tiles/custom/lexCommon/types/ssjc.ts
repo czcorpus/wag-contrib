@@ -1,5 +1,4 @@
 /*
- * Copyright 2026 Martin Zimandl <martin.zimandl@gmail.com>
  * Copyright 2026 Institute of the Czech National Corpus,
  *                Faculty of Arts, Charles University
  *
@@ -16,10 +15,6 @@
  * limitations under the License.
  */
 
-import { styled } from 'styled-components';
-import { Theme } from '../../../page/theme.js';
-import { LexTileBase } from '../lexCommon/style.js';
-
-// ---------------- <UsageTileView /> --------------------------------------
-
-export const NotesTileView = styled(LexTileBase)``;
+export interface SSJCData {
+    html_content: string;
+}

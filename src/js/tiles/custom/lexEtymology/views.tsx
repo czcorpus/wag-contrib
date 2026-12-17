@@ -45,6 +45,7 @@ export function init(
                 isBusy={state.isBusy}
                 error={state.error}
                 hasData={!!state.data}
+                noDataMessage={ut.translate('lex_common__not_found')}
                 sourceIdent={{
                     label: ut.translate('lex_common__source_ces'),
                     corp: Source.CES,

@@ -27,7 +27,7 @@ import { Actions as GlobalActions } from '../../../models/actions.js';
 import { Actions } from './actions.js';
 import { getCurrentVariant, isLexQueryMatch } from './types/dictionary.js';
 import { getTracedExtraData } from './debug/trace.js';
-import { getIdWithParent, isValidIjpId, LexApi, LexArgs } from './api.js';
+import { LexApi, lexArgsFromVariant, LexSourceRequest } from './api.js';
 import { LexSourceApi } from './sourceApi.js';
 import { List, pipe } from 'cnc-tskit';
 import { IDataStreaming } from '../../../page/streaming.js';
@@ -82,6 +82,10 @@ export interface LexCommonModelArgs {
     multiWordSupport: boolean;
     dependentTiles: Array<number>;
     lexApi: LexApi;
+    /**
+     * sources requested from the lex API
+     */
+    lexSources: Array<LexSourceRequest>;
     termFrequencyApi: TermFrequencyApi | null;
     sourceApi: LexSourceApi;
     easterEggWordsURL?: string;
@@ -90,6 +94,8 @@ export interface LexCommonModelArgs {
 
 export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
     private readonly lexApi: LexApi;
+
+    private readonly lexSources: Array<LexSourceRequest>;
 
     private readonly termFrequencyApi: TermFrequencyApi | null;
 
@@ -108,6 +114,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
         tileId,
         appServices,
         lexApi,
+        lexSources,
         termFrequencyApi,
         sourceApi,
         dependentTiles,
@@ -126,6 +133,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
             multiWordSupport,
         });
         this.lexApi = lexApi;
+        this.lexSources = lexSources;
         this.termFrequencyApi = termFrequencyApi;
         this.sourceApi = sourceApi;
         this.easterEggWordsURL = easterEggWordsURL;
@@ -224,7 +232,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                                                 sourceItem.homonym
                                             );
                                             return {
-                                                label: `${variant.key.lemma}${greek ? ' ' + greek : ''}`,
+                                                label: `${sourceItem.key.lemma}${greek ? ' ' + greek : ''}`,
                                                 url: this.sourceApi
                                                     .getBacklinkURL(
                                                         sourceId as Source,
@@ -267,42 +275,7 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
         dispatch: SEDispatcher
     ) {
         const variant = getCurrentVariant(state.currQueryMatch);
-        const args: LexArgs = {
-            asscIds:
-                variant && variant.sources[Source.ASSC]
-                    ? pipe(
-                          variant.sources[Source.ASSC],
-                          List.map((v) => v.id),
-                          List.reduce(
-                              (acc, curr, i) => List.addUnique(curr, acc),
-                              []
-                          )
-                      )
-                    : [],
-            ijpIds:
-                variant && variant.sources[Source.IJP]
-                    ? pipe(
-                          variant.sources[Source.IJP],
-                          List.map((v) => v.id),
-                          List.reduce(
-                              (acc, curr, i) => List.addUnique(curr, acc),
-                              []
-                          ),
-                          List.filter((id) => isValidIjpId(id))
-                      )
-                    : [],
-            sscIds:
-                variant && variant.sources[Source.SSC]
-                    ? pipe(
-                          variant.sources[Source.SSC],
-                          List.map((v) => getIdWithParent(v)),
-                          List.reduce(
-                              (acc, curr, i) => List.addUnique(curr, acc),
-                              []
-                          )
-                      )
-                    : [],
-        };
+        const args = lexArgsFromVariant(variant, this.lexSources);
         this.lexApi.call(streaming, this.tileId, 0, args).subscribe({
             complete: () => {
                 dispatch<typeof Actions.TileDataLoaded>({

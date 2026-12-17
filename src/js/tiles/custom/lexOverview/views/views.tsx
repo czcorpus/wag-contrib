@@ -35,6 +35,7 @@ import { initLexComponents } from '../../lexCommon/components.js';
 import { LexItem, LexKey, LexID } from '../../lexCommon/types/dictionary.js';
 import {
     buildSubtiles,
+    SubtileFooter,
     SubtileRowSpec,
 } from '../../lexCommon/subtileBuilder.js';
 import { Plurality, Source, Uninflected } from '../../lexCommon/types/enums.js';
@@ -44,9 +45,8 @@ import { SystemMessageType } from '../../../../types.js';
 import {
     getErrorMessage,
     isAsscData,
-    isAsscError,
-    isIjpData,
-    isIjpError,
+    isLexData,
+    isLexError,
     isValidIjpId,
 } from '../../lexCommon/api.js';
 
@@ -154,10 +154,7 @@ export function init(
         if (
             (List.size(groups) < 2 ||
                 List.every(([_, group]) => List.size(group) < 2, groups)) &&
-            List.every(
-                ([_, group]) => group[0][1].variantSource !== Source.Corpus,
-                groups
-            )
+            List.every(([_, group]) => !group[0][1].isDeferred, groups)
         ) {
             groups = [
                 [
@@ -211,16 +208,6 @@ export function init(
             );
         };
 
-        const sameLemmaNotPosExists = (key: LexKey) => {
-            return (
-                List.findIndex(
-                    (v, i) =>
-                        v.key.lemma === key.lemma && v.key.pos !== key.pos,
-                    props.variants
-                ) !== -1
-            );
-        };
-
         const sameLemmaAndPosNotSpecifierExists = (key: LexKey) => {
             return (
                 List.findIndex(
@@ -234,14 +221,13 @@ export function init(
             );
         };
 
-        const someHomonymyExists = () => {
-            for (const v of props.variants) {
-                if (sameLemmaNotPosExists(v.key)) {
-                    return true;
-                }
-            }
-            return false;
-        };
+        // render PoS whenever the variants differ in PoS (not only for
+        // strict homonyms with the same lemma, e.g. "baht", "bát", "bát se")
+        const multiplePosExist = () =>
+            List.some(
+                (v) => v.key.pos !== props.variants[0].key.pos,
+                props.variants
+            );
 
         const itemWidth =
             List.size(groups) === 1 && List.size(props.variants) === 4
@@ -262,9 +248,8 @@ export function init(
                                   key={groupId}
                                   className={
                                       'variant-grid' +
-                                      (group[0][1].variantSource ===
-                                      Source.Corpus
-                                          ? ' cnc-variants'
+                                      (group[0][1].isDeferred
+                                          ? ' deferred-variants'
                                           : '')
                                   }
                               >
@@ -274,7 +259,7 @@ export function init(
                                           renderVariant(
                                               variantIdx,
                                               variant.key,
-                                              someHomonymyExists(),
+                                              multiplePosExist(),
                                               sameLemmaAndPosNotSpecifierExists(
                                                   variant.key
                                               ),
@@ -348,6 +333,25 @@ export function init(
                 : translatePoSFromSource(posData),
         };
     };
+
+    // deferred variants are either corpus-only or archaic (from an older dictionary),
+    // the note shares footer with the PoS row, so both are in the same subtile
+    const deferredNoteRow = (
+        variant: LexItem,
+        footer: SubtileFooter
+    ): SubtileRowSpec | null =>
+        variant.isDeferred
+            ? {
+                  key: 'deferredNote',
+                  footer,
+                  label: ut.translate('lex_overview__note'),
+                  value: ut.translate(
+                      variant.variantSource === Source.Corpus
+                          ? 'lex_overview__deferred_corpus_variant'
+                          : 'lex_overview__deferred_archaic_variant'
+                  ),
+              }
+            : null;
 
     const pronunciationRow = (
         tileId: number,
@@ -423,9 +427,10 @@ export function init(
                   },
                   posSource: Source.Corpus,
                   variantSource: Source.Corpus,
+                  isDeferred: true,
               } as LexItem);
 
-        const ijpHasForms = isIjpData(state.sourceData.ijp)
+        const ijpHasForms = isLexData(state.sourceData.ijp, Source.IJP)
             ? !!state.sourceData.ijp.data.grammarCase ||
               !!state.sourceData.ijp.data.conjugation ||
               !!state.sourceData.ijp.data.comparison
@@ -461,7 +466,7 @@ export function init(
 
             case Source.IJP:
                 if (
-                    isIjpData(state.sourceData.ijp) &&
+                    isLexData(state.sourceData.ijp, Source.IJP) &&
                     state.sourceData.ijp.data
                 ) {
                     pronunciation = state.sourceData.ijp.data.pronunciation;
@@ -498,18 +503,27 @@ export function init(
                 ? corpusViews.rows(state.referenceCorpus, corpusFreq.ipm)
                 : [];
 
+        const variantPosRow =
+            !isCorpusVariant || selectedVariant.posSource === Source.Corpus
+                ? posRow(selectedVariant, state.referenceCorpus)
+                : null;
+        const noteRow = deferredNoteRow(
+            selectedVariant,
+            variantPosRow?.footer ?? {
+                source: selectedVariant.variantSource,
+                corpname: isCorpusVariant ? state.referenceCorpus : undefined,
+            }
+        );
+
         const groups = isCorpusVariant
             ? [
-                  ...buildSubtiles([
-                      selectedVariant.posSource === Source.Corpus
-                          ? posRow(selectedVariant, state.referenceCorpus)
-                          : null,
-                  ]),
+                  ...buildSubtiles([noteRow, variantPosRow]),
                   ...buildSubtiles(corpusRows),
               ]
             : [
                   ...buildSubtiles([
-                      posRow(selectedVariant, state.referenceCorpus),
+                      noteRow,
+                      variantPosRow,
                       pronunciationRow(
                           props.tileId,
                           selectedVariant.variantSource,
@@ -519,7 +533,8 @@ export function init(
                       ),
                   ]),
                   ...buildSubtiles([
-                      ...(isIjpData(state.sourceData.ijp) && !ijpRefId
+                      ...(isLexData(state.sourceData.ijp, Source.IJP) &&
+                      !ijpRefId
                           ? ijpViews.rows(state.sourceData.ijp.data)
                           : []),
                       ijpRefId
@@ -542,13 +557,13 @@ export function init(
             isCorpusVariant
                 ? []
                 : [state.sourceData.assc, state.sourceData.ijp],
-            List.filter((v) => isAsscError(v) || isIjpError(v)),
+            List.filter((v) => isLexError(v)),
             List.map((v, i) => (
                 <lexComponents.MessageSubtile
                     key={i}
                     systemMessageType={SystemMessageType.ERROR}
                 >
-                    {List.map((msg) => ut.translate(msg), getErrorMessage(v))}
+                    {getErrorMessage(v, (key, args) => ut.translate(key, args))}
                 </lexComponents.MessageSubtile>
             ))
         );

@@ -93,7 +93,7 @@ export const SOURCES: Partial<Record<Source, SourceDescriptor>> = {
                 'Slovník spisovného jazyka českého vycházel knižně v letech 1960–1971 a obsahuje 197 200 hesel české slovní zásoby s jejich výklady a typickými příklady užití. Ústav pro jazyk český AV ČR v roce 2011 zveřejnil jeho digitalizovanou podobu.',
         },
         author: UJC,
-        href: 'https://ujc.avcr.cz/elektronicke-slovniky-a-zdroje/Slovnik_spisovneho_jazyka_ceskeho.html',
+        href: 'https://ujc.cas.cz/cs/elektronicke-slovniky-a-zdroje/slovnik-spisovneho-jazyka-ceskeho-1960-1971/',
     },
 
     [Source.PSJC]: {
@@ -105,7 +105,7 @@ export const SOURCES: Partial<Record<Source, SourceDescriptor>> = {
                 'Příruční slovník jazyka českého je výkladovým slovníkem velkého rozsahu, čítá 8 dílů v 9 svazcích a dodatky, které nakonec nikdy nevyšly. Vznikal v letech 1935–1957. Nejedná se o slovník kodifikační, ale o vědecký deskriptivní (popisný) slovník, který se zaměřoval na upevnění spisovné slovní zásoby. Slovník přinášel oproti svým předchůdcům dokonalejší lexikografický popis slovní zásoby; zachycoval polysémii hesla, obsahoval propracovanější definici významu, další podstatnou částí hesla byly doklady uváděné formou citátů (proto bývá někdy PSJČ nazýván slovníkem citátovým). Snaha o ujasnění hranic mezi spisovností a nespisovností přispěla také k tomu, že přinesl i první významný pokus o stylistické hodnocení lexikálních jednotek. Digitalizovaná podoba Příručního slovníku jazyka českého byla zpřístupněna v roce 2007.',
         },
         author: UJC,
-        href: 'https://ujc.avcr.cz/elektronicke-slovniky-a-zdroje/Prirucni_slovik_jazyka_ceskeho.html',
+        href: 'https://ujc.cas.cz/cs/elektronicke-slovniky-a-zdroje/prirucni-slovnik-jazyka-ceskeho-1935-1957/',
     },
 
     [Source.CES]: {

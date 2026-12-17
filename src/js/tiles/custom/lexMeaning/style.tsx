@@ -733,3 +733,59 @@ export const SSCStyle = styled.div<{ theme: Theme }>`
         font-size: small;
     }
 `;
+
+// ---------------- <SSJCStyle /> --------------------------------------
+
+export const SSJCStyle = styled.div<{ theme: Theme }>`
+    .entryhead {
+        margin-top: 0;
+    }
+
+    .hw {
+        color: ${(props) => getLexTheme(props.theme).lemmaColor} !important;
+    }
+
+    // --------------- original styles (adapted) ----------------------------
+
+    div {
+        margin-bottom: 0;
+        margin-top: 0;
+    }
+
+    .bo {
+        font-weight: bold;
+    }
+    .it {
+        font-style: italic;
+    }
+    .np {
+        font-size: 80%;
+    }
+
+    .hw,
+    .phrasem,
+    .xref,
+    .colloc,
+    .hom,
+    .construction {
+        font-weight: bold;
+    }
+    .snserif {
+        font-weight: normal !important;
+    }
+    .source,
+    .val,
+    .lang,
+    .qual {
+        font-size: 80%;
+    }
+    .def {
+        font-style: italic;
+    }
+    .restored {
+        color: #c0c0c0;
+    }
+    .xref {
+        color: #333333;
+    }
+`;

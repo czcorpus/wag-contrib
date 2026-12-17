@@ -51,6 +51,9 @@ export interface LexItem {
     variantSource: Source;
     sources: { [source: string]: Array<LexID> };
     group: number;
+    // deferred variants (corpus-only and archaic) are displayed
+    // separately from the regular dictionary variants
+    isDeferred?: boolean;
 }
 
 export interface LexExtraData {

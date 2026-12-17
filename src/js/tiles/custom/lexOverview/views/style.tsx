@@ -137,7 +137,7 @@ export const Header = styled.div<{
         }
     }
 
-    .variant-grid.cnc-variants {
+    .variant-grid.deferred-variants {
         border: 1px solid
             ${(props) => getLexTheme(props.theme).sourceColors[Source.Corpus]};
 

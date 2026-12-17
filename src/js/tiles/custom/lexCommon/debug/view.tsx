@@ -47,12 +47,10 @@ const TOKEN_FIELDS: Array<keyof CQLToken> = [
 ];
 
 function formatToken(token: CQLToken): string {
-    const lemma =
-        token.sublemma && token.sublemma !== token.lemma
-            ? `${token.lemma}/${token.sublemma}`
-            : token.lemma;
     return [
-        token.word ? `"${token.word}"` : lemma,
+        token.word ? `w:${token.word}` : null,
+        token.lemma ? `l:${token.lemma}` : null,
+        token.sublemma ? `s:${token.sublemma}` : null,
         token.pos,
         token.gender ? `g:${token.gender}` : null,
         token.aspect ? `a:${token.aspect}` : null,

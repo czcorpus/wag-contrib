@@ -241,6 +241,26 @@ export const DIP_TAU = 0.5;
  */
 export const DIP_APPROACH_DISTANCE = 160;
 
+/**
+ * When the user moves the pointer over the sea (not on a word), the
+ * periscope follows it vertically: max. raise (px) above its normal
+ * height when the pointer is above the lens...
+ */
+export const REACH_UP = 40;
+
+/**
+ * ...and max. lowering (px) below the normal height when it is below
+ * (for comparison: watching a word is PERISCOPE_IDLE_RAISE +
+ * PERISCOPE_DIP_DEPTH below it)
+ */
+export const REACH_DOWN = 45;
+
+/** min. distance (px) of the lens from the top canvas edge when raised */
+export const REACH_TOP_MARGIN = 16;
+
+/** time constant (s) of the vertical following of the pointer */
+export const REACH_TAU = 1;
+
 /** max. distance (px) of words the periscope notices on its own */
 export const SIGHT_RANGE = 240;
 

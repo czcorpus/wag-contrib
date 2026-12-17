@@ -102,7 +102,7 @@ export class LexEtymologyModel extends TileStatelessModel<LexEtymologyModelState
             (state, action) => {
                 state.isBusy = false;
                 if (action.error) {
-                    state.error = action.error.message;
+                    state.error = appServices.normalizeHttpApiError(action.error);
                 } else {
                     state.data = action.payload.data;
                 }
@@ -119,6 +119,12 @@ export class LexEtymologyModel extends TileStatelessModel<LexEtymologyModelState
                 otherTileQueryIdx: 0, // TODO
                 contentType: 'application/json',
             })
-            .subscribe();
+            .subscribe({
+                // the tile does not use the data (yet), it just has to
+                // register its request so the stream group can start
+                error: (err) => {
+                    console.warn('etymology tile request failed:', err);
+                },
+            });
     }
 }
