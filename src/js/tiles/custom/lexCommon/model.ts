@@ -25,7 +25,12 @@ import {
 } from '../../../query/index.js';
 import { Actions as GlobalActions } from '../../../models/actions.js';
 import { Actions } from './actions.js';
-import { getCurrentVariant, isLexQueryMatch } from './types/dictionary.js';
+import {
+    findVariantSource,
+    getCurrentVariant,
+    getLenderVariants,
+    isLexQueryMatch,
+} from './types/dictionary.js';
 import { getTracedExtraData } from './debug/trace.js';
 import { LexApi, lexArgsFromVariant, LexSourceRequest } from './api.js';
 import { LexSourceApi } from './sourceApi.js';
@@ -47,6 +52,7 @@ import {
 
 export interface LexCommonModelState {
     currQueryMatch: QueryMatch;
+    availQueryMatches: Array<QueryMatch>;
     easterEgg: boolean;
     easterEggWords: Array<string>;
 }
@@ -209,9 +215,16 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
                     .pipe(
                         map((data) => {
                             if (isValidSource(sourceId)) {
-                                const variant = getCurrentVariant(
-                                    state.currQueryMatch
-                                );
+                                // backlinks refer to the borrowed entries
+                                // if the variant has none of its own
+                                const variant = findVariantSource(
+                                    getCurrentVariant(state.currQueryMatch),
+                                    getLenderVariants(
+                                        state.currQueryMatch,
+                                        state.availQueryMatches
+                                    ),
+                                    [sourceId]
+                                )?.variant;
                                 if (
                                     variant &&
                                     this.sourceApi.isBacklinkSupported(sourceId)
@@ -274,8 +287,11 @@ export class LexCommonModel extends TileStatelessModel<LexCommonModelState> {
         streaming: IDataStreaming,
         dispatch: SEDispatcher
     ) {
-        const variant = getCurrentVariant(state.currQueryMatch);
-        const args = lexArgsFromVariant(variant, this.lexSources);
+        const args = lexArgsFromVariant(
+            getCurrentVariant(state.currQueryMatch),
+            getLenderVariants(state.currQueryMatch, state.availQueryMatches),
+            this.lexSources
+        );
         this.lexApi.call(streaming, this.tileId, 0, args).subscribe({
             complete: () => {
                 dispatch<typeof Actions.TileDataLoaded>({

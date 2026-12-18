@@ -27,7 +27,7 @@ import { IDataStreaming } from '../../../page/streaming.js';
 import { Dict, List } from 'cnc-tskit';
 import { VariantData } from '../lexCommon/types/assc.js';
 import { Source } from '../lexCommon/types/enums.js';
-import { LexItem } from '../lexCommon/types/dictionary.js';
+import { hasVariantSource, LexItem } from '../lexCommon/types/dictionary.js';
 import {
     LexResponse,
     isAsscData,
@@ -151,7 +151,9 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
             (state, action) => {
                 state.isBusy = false;
                 if (action.error) {
-                    state.error = appServices.normalizeHttpApiError(action.error);
+                    state.error = appServices.normalizeHttpApiError(
+                        action.error
+                    );
                 }
             }
         );
@@ -217,6 +219,16 @@ export class LexOverviewModel extends TileStatelessModel<LexOverviewModelState> 
                 // only general data of the first item of each source are displayed
                 firstResponseOnly: true,
                 onResponse: (resp) => {
+                    // borrowed entries (of other variants) are displayed
+                    // only by the meaning tile
+                    if (
+                        !hasVariantSource(
+                            state.variants[state.selectedVariantIdx],
+                            resp.source
+                        )
+                    ) {
+                        return false;
+                    }
                     if (
                         isLexError(resp) ||
                         isAsscData(resp) ||

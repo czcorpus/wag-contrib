@@ -96,6 +96,7 @@ export class LexMeaningTile implements ITileProvider {
             initState: {
                 isBusy: isBusy,
                 currQueryMatch: List.map(findCurrQueryMatch, queryMatches)[0],
+                availQueryMatches: queryMatches[0] || [],
                 sourcePriority: conf.sourcePriority,
                 usedSource: conf.sourcePriority[0] || Source.ASSC,
                 data: emptyMeaningData(),

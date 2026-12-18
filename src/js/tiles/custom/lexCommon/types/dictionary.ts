@@ -78,3 +78,73 @@ export function getCurrentVariant(currQueryMatch: QueryMatch): LexItem {
         ? currQueryMatch.extraData.variant
         : null;
 }
+
+export function hasVariantSource(variant: LexItem, source: Source): boolean {
+    return !!variant && (variant.sources[source] || []).length > 0;
+}
+
+/**
+ * getLenderVariants returns variants which can lend their entries
+ * (borrowed entries) to the current variant missing them: regular
+ * (not deferred) variants of the same corpus lemma and PoS, in their order
+ * (e.g. "transfuze" lends its SSC entry to "transfúze", "covid" lends
+ * its entries to the corpus variant "kovid")
+ */
+export function getLenderVariants(
+    currQueryMatch: QueryMatch,
+    queryMatches: Array<QueryMatch>
+): Array<LexItem> {
+    const variant = getCurrentVariant(currQueryMatch);
+    if (!variant) {
+        return [];
+    }
+    return queryMatches
+        .filter(
+            (qm) =>
+                isLexQueryMatch(qm) &&
+                qm.lemma === currQueryMatch.lemma &&
+                !qm.extraData.variant.isDeferred &&
+                qm.extraData.variant.key.pos === variant.key.pos
+        )
+        .map((qm) => getCurrentVariant(qm));
+}
+
+export interface VariantSource {
+    source: Source;
+    // variant providing the source entries
+    variant: LexItem;
+    isBorrowed: boolean;
+}
+
+/**
+ * findVariantSource returns the first source of the group (in priority order)
+ * available for the variant. A regular variant borrows entries of a source
+ * it does not have from the lender variants (see getLenderVariants), so a more
+ * preferred source of other variant wins over its own less preferred source.
+ * A deferred variant borrows entries only if it has none of the sources
+ * (e.g. corpus variant), its own entries (e.g. archaic SSJC) are preferred.
+ */
+export function findVariantSource(
+    variant: LexItem,
+    lenders: Array<LexItem>,
+    group: Array<Source>
+): VariantSource | null {
+    if (!variant) {
+        return null;
+    }
+    const canBorrow =
+        !variant.isDeferred ||
+        !group.some((source) => hasVariantSource(variant, source));
+    for (const source of group) {
+        if (hasVariantSource(variant, source)) {
+            return { source, variant, isBorrowed: false };
+        }
+        const lender = canBorrow
+            ? lenders.find((v) => v !== variant && hasVariantSource(v, source))
+            : undefined;
+        if (lender) {
+            return { source, variant: lender, isBorrowed: true };
+        }
+    }
+    return null;
+}
