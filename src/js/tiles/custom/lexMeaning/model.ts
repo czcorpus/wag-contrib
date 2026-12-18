@@ -37,7 +37,12 @@ import { IJPData } from '../lexCommon/types/ijp.js';
 import { Source } from '../lexCommon/types/enums.js';
 import { SSCData } from '../lexCommon/types/ssc.js';
 import { SSJCData } from '../lexCommon/types/ssjc.js';
-import { getCurrentVariant } from '../lexCommon/types/dictionary.js';
+import {
+    findVariantSource,
+    getCurrentVariant,
+    getLenderVariants,
+    hasVariantSource,
+} from '../lexCommon/types/dictionary.js';
 
 /**
  * Data of the sources displayed by the meaning tile
@@ -162,6 +167,7 @@ export interface LexMeaningModelState {
     error: string;
     backlink: Backlink;
     currQueryMatch: QueryMatch;
+    availQueryMatches: Array<QueryMatch>;
 }
 
 export interface LexMeaningModelArgs {
@@ -204,15 +210,18 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
                 if (!!action.payload?.newQueryMatches) {
                     state.currQueryMatch = action.payload.newQueryMatches[0];
                 }
-                // set used source to first source with data based on priority
-                const currVariant = getCurrentVariant(state.currQueryMatch);
-                if (currVariant !== null) {
-                    for (const source of state.sourcePriority) {
-                        if (currVariant.sources[source]?.length > 0) {
-                            state.usedSource = source;
-                            break;
-                        }
-                    }
+                // set used source to first source with data based on priority,
+                // the entries may be borrowed from other variant
+                const variantSource = findVariantSource(
+                    getCurrentVariant(state.currQueryMatch),
+                    getLenderVariants(
+                        state.currQueryMatch,
+                        state.availQueryMatches
+                    ),
+                    state.sourcePriority
+                );
+                if (variantSource !== null) {
+                    state.usedSource = variantSource.source;
                 }
                 state.data = Dict.map(() => [], state.data);
                 state.sourceErrors = Dict.map(() => [], state.sourceErrors);
@@ -238,7 +247,9 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
                     }
                 }
                 if (action.error) {
-                    state.error = appServices.normalizeHttpApiError(action.error);
+                    state.error = appServices.normalizeHttpApiError(
+                        action.error
+                    );
                 }
             }
         );
@@ -324,4 +335,14 @@ export class LexMeaningModel extends TileStatelessModel<LexMeaningModelState> {
             }
         );
     }
+}
+
+/**
+ * isUsedSourceBorrowed tests whether the displayed entries belong to other
+ * variant (borrowed entries, see findVariantSource), the variant itself
+ * does not have the source
+ */
+export function isUsedSourceBorrowed(state: LexMeaningModelState): boolean {
+    const variant = getCurrentVariant(state.currQueryMatch);
+    return !!variant && !hasVariantSource(variant, state.usedSource);
 }

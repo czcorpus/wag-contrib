@@ -27,7 +27,7 @@ import { IJPData as IJPData } from './types/ijp.js';
 import { Source, Type } from './types/enums.js';
 import { SSCData } from './types/ssc.js';
 import { SSJCData } from './types/ssjc.js';
-import { LexID, LexItem } from './types/dictionary.js';
+import { findVariantSource, LexID, LexItem } from './types/dictionary.js';
 
 /**
  * Data of the lex API responses by source. This is the registry of sources
@@ -95,28 +95,39 @@ export function flattenSourceRequests(
 
 /**
  * lexArgsFromVariant creates lex API arguments for the requested sources
- * available for the variant
+ * available for the variant, a group of sources may use entries borrowed
+ * from the lender variants (see findVariantSource)
  */
 export function lexArgsFromVariant(
     variant: LexItem | null,
+    lenders: Array<LexItem>,
     requests: Array<LexSourceRequest>
 ): LexArgs {
     if (!variant) {
         return {};
     }
-    const isAvailable = (source: LexSource) =>
-        isLexSource(source) && !List.empty(variant.sources[source] || []);
     return pipe(
         requests,
-        List.flatMap((req) =>
+        List.map((req) =>
             Array.isArray(req)
-                ? List.filter(isAvailable, req).slice(0, 1)
-                : List.filter(isAvailable, [req])
+                ? findVariantSource(
+                      variant,
+                      lenders,
+                      List.filter(isLexSource, req)
+                  )
+                : findVariantSource(
+                      variant,
+                      [],
+                      List.filter(isLexSource, [req])
+                  )
         ),
-        List.map((source) =>
+        List.filter((v) => v !== null),
+        List.map(({ source, variant }) =>
             tuple(
-                source,
-                uniqueIds(lexSourceIds[source](variant.sources[source]))
+                source as LexSource,
+                uniqueIds(
+                    lexSourceIds[source as LexSource](variant.sources[source])
+                )
             )
         ),
         Dict.fromEntries()

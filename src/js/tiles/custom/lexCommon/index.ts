@@ -154,6 +154,7 @@ export class LexCommonTile implements ITileProvider {
             easterEggRefreshSecs: conf.easterEggRefreshSecs,
             initState: {
                 currQueryMatch: initQueryMatch,
+                availQueryMatches: queryMatches[0] || [],
                 easterEgg: isEasterEggQuery(initQueryMatch),
                 easterEggWords: conf.easterEggWords?.length
                     ? conf.easterEggWords

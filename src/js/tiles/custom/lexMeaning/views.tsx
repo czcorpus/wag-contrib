@@ -21,7 +21,11 @@ import { IActionDispatcher, ViewUtils, useModel } from 'kombo';
 import * as React from 'react';
 import { Theme } from '../../../page/theme.js';
 import { CoreTileComponentProps, TileComponent } from '../../../page/tile.js';
-import { LexMeaningModel, MeaningSource } from './model.js';
+import {
+    isUsedSourceBorrowed,
+    LexMeaningModel,
+    MeaningSource,
+} from './model.js';
 import * as S from './style.js';
 import { GlobalComponents } from '../../../views/common/index.js';
 import { SubtileRow } from '../lexCommon/style.js';
@@ -53,6 +57,36 @@ export function init(
         tileId: number;
         onOverflowChange: (overflowPx: number) => void;
     };
+
+    // -------------------- <BorrowedHeading /> -----------------------------------------
+
+    // heading of the variant displaying entries of other variant ("jako slovo"),
+    // i.e. borrowed entries or entries referred by invalid IJP IDs
+    const BorrowedHeading: React.FC<{}> = () => {
+        const state = useModel(model);
+        return (
+            <S.MeaningItem>
+                <S.MeaningHead>
+                    <S.ASSCStyle className="header-line">
+                        <span className="lineNoSpace">
+                            <span className="heslo">
+                                <span className="mainVar">
+                                    {
+                                        getCurrentVariant(state.currQueryMatch)
+                                            ?.key.lemma
+                                    }
+                                </span>
+                            </span>
+                        </span>
+                    </S.ASSCStyle>
+                </S.MeaningHead>
+            </S.MeaningItem>
+        );
+    };
+
+    const BorrowedLabel: React.FC<{}> = () => (
+        <span className="ke-slovu">jako slovo</span>
+    );
 
     // -------------------- <ASSCHeader /> -----------------------------------------------
 
@@ -120,6 +154,7 @@ export function init(
 
     const ASSCLexSubtile: React.FC<SubtileProps> = (props) => {
         const state = useModel(model);
+        const isBorrowed = isUsedSourceBorrowed(state);
 
         return (
             <lexComponents.Subtile
@@ -131,6 +166,7 @@ export function init(
                     resetKey={state.data.assc}
                     onOverflowChange={props.onOverflowChange}
                 >
+                    {isBorrowed ? <BorrowedHeading /> : null}
                     {List.flatMap(
                         (blocks, i) =>
                             List.map(
@@ -148,10 +184,16 @@ export function init(
                                             <span className="ke-slovu">
                                                 ke slovu
                                             </span>
+                                        ) : isBorrowed ? (
+                                            <BorrowedLabel />
                                         ) : null}
                                         <S.MeaningItem
                                             key={`assc-item-${i}-${j}`}
-                                            className={j > 0 ? 'parent' : ''}
+                                            className={
+                                                j > 0 || isBorrowed
+                                                    ? 'parent'
+                                                    : ''
+                                            }
                                         >
                                             <S.MeaningHead>
                                                 {List.map(
@@ -226,12 +268,13 @@ export function init(
 
     const IJPLexSubtile: React.FC<SubtileProps> = (props) => {
         const state = useModel(model);
-        // entries referred by invalid IJP IDs are displayed under the variant
-        // (which has no IJP entry itself), like parent entries of other sources
-        const variantLemma = getCurrentVariant(state.currQueryMatch)?.key.lemma;
+        // entries referred by invalid IJP IDs and borrowed entries are displayed
+        // under the variant (which has no IJP entry itself)
+        const isBorrowed = isUsedSourceBorrowed(state);
+        const isReference = (i: number) =>
+            isBorrowed || !!state.data.ijp[i].data.isReference;
         const startsReference = (i: number) =>
-            !!state.data.ijp[i].data.isReference &&
-            (i === 0 || !state.data.ijp[i - 1].data.isReference);
+            isReference(i) && (i === 0 || !isReference(i - 1));
 
         return (
             <lexComponents.Subtile
@@ -247,38 +290,21 @@ export function init(
                         (item, i) => (
                             <React.Fragment key={`ijp-${i}`}>
                                 {i > 0 &&
-                                (!item.data.isReference ||
-                                    startsReference(i)) ? (
+                                (!isReference(i) || startsReference(i)) ? (
                                     <hr
                                         key={`ijp-divider-${i}`}
                                         className="itemDivider"
                                     />
                                 ) : null}
                                 {startsReference(i) ? (
-                                    <S.MeaningItem key={`ijp-ref-head-${i}`}>
-                                        <S.MeaningHead>
-                                            <S.ASSCStyle className="header-line">
-                                                <span className="lineNoSpace">
-                                                    <span className="heslo">
-                                                        <span className="mainVar">
-                                                            {variantLemma}
-                                                        </span>
-                                                    </span>
-                                                </span>
-                                            </S.ASSCStyle>
-                                        </S.MeaningHead>
-                                    </S.MeaningItem>
+                                    <BorrowedHeading />
                                 ) : null}
-                                {item.data.isReference ? (
-                                    <span className="ke-slovu">jako slovo</span>
-                                ) : null}
+                                {isReference(i) ? <BorrowedLabel /> : null}
                                 {
                                     <S.MeaningItem
                                         key={`ijp-item-${i}`}
                                         className={
-                                            item.data.isReference
-                                                ? 'parent'
-                                                : ''
+                                            isReference(i) ? 'parent' : ''
                                         }
                                     >
                                         <S.MeaningHead>
@@ -367,6 +393,7 @@ export function init(
             state.data[props.source];
         const isParent = (item: LexResponse<SSCData | SSJCData>) =>
             'is_parent' in item.data && item.data.is_parent;
+        const isBorrowed = isUsedSourceBorrowed(state);
 
         return (
             <lexComponents.Subtile
@@ -378,6 +405,7 @@ export function init(
                     resetKey={items}
                     onOverflowChange={props.onOverflowChange}
                 >
+                    {isBorrowed ? <BorrowedHeading /> : null}
                     {List.map(
                         (item, i) => (
                             <React.Fragment key={`${props.source}-${i}`}>
@@ -386,9 +414,15 @@ export function init(
                                 ) : null}
                                 {isParent(item) ? (
                                     <span className="ke-slovu">ke slovu</span>
+                                ) : isBorrowed ? (
+                                    <BorrowedLabel />
                                 ) : null}
                                 <S.MeaningItem
-                                    className={isParent(item) ? 'parent' : ''}
+                                    className={
+                                        isParent(item) || isBorrowed
+                                            ? 'parent'
+                                            : ''
+                                    }
                                 >
                                     <props.Style
                                         dangerouslySetInnerHTML={{
